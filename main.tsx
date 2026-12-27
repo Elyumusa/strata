@@ -30,7 +30,7 @@ import {
 import "./style.css";
 import { deposits, source, distance, ring, Site } from "./deposits";
 type Values = Record<string, string>;
-type Row = {
+export type Row = {
   id: number;
   values: Values;
   issues: string[];
@@ -59,7 +59,7 @@ type Data = {
     reason: string;
   }[];
 };
-const fields = ["sample_id", "latitude", "longitude", "copper", "unit"];
+const requiredFields = ["sample_id", "latitude", "longitude", "copper", "unit"];
 const colors: Values = {
   Valid: "#58d5ad",
   Review: "#f5bb56",
@@ -437,6 +437,8 @@ function App() {
   }, []);
   if (!data) return <main>{error || "Opening Strata…"}</main>;
   const { rows, history } = data;
+  const extra=["cobalt_ppm","zinc_ppm","nickel_ppm"].filter(k=>k in rows[0].values);
+  const fields=[...requiredFields,...extra];
   const counts = statuses.map((s) => rows.filter((r) => r.status === s).length);
   const flagged = rows
     .filter((r) => r.status !== "Valid")
@@ -522,7 +524,7 @@ function App() {
                 "Latitude",
                 "Longitude",
                 ...(radius ? ["Distance"] : []),
-                "Copper",
+                "Copper",...extra.map(k=>k.replace("_"," ")),
                 "Status",
                 "Finding",
                 "",
@@ -543,7 +545,7 @@ function App() {
                     ? r.values.copper + " " + r.values.unit
                     : "—"}
                 </td>
-                <td style={{ color: colors[r.status] }}>
+                {extra.map(k=><td key={k}>{r.values[k]||"—"}</td>)}<td style={{ color: colors[r.status] }}>
                   {dot(r.status)}
                   {r.status}
                 </td>
@@ -817,7 +819,7 @@ function App() {
                     UTF-8 CSV · Up to 5,000 samples and 2 MB. Use decimal
                     degrees and % or ppm.
                   </p>
-                  <p>{fields.join(", ")}</p>
+                  <p>{requiredFields.join(", ")}</p><p>Optional columns · cobalt_ppm, zinc_ppm, nickel_ppm. Leave unmeasured values blank.</p>
                   <a href="/api/surveys/demo/csv/original">
                     Download synthetic example
                   </a>

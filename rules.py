@@ -4,18 +4,23 @@ from collections import Counter
 FIELDS = ["sample_id", "latitude", "longitude", "copper", "unit"]
 
 
+EXTRA = ["cobalt_ppm","zinc_ppm","nickel_ppm"]
+
+def columns(row):
+    return FIELDS+[k for k in EXTRA if k in row]
+
 def parse(raw):
     reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
     header = [s.strip().lower() for s in next(reader, [])]
-    if sorted(header) != sorted(FIELDS):
-        raise ValueError("Expected exactly these columns: " + ", ".join(FIELDS))
+    if sorted(header) != sorted(columns(header)):
+        raise ValueError("Required columns (optional cobalt_ppm, zinc_ppm, nickel_ppm): " + ", ".join(FIELDS))
     records = []
     for i, row in enumerate(reader, 2):
         if not row:
             continue
-        if len(row) != 5 or any(len(v) > 80 or "\x00" in v for v in row):
+        if len(row) != len(header) or any(len(v) > 80 or "\x00" in v for v in row):
             raise ValueError(
-                f"Check record {i}. Use five fields of up to 80 characters."
+                f"Check record {i}. Use {len(header)} fields of up to 80 characters."
             )
         records.append(dict(zip(header, row)))
         if len(records) > 5000:
@@ -75,6 +80,12 @@ def validate(records):
             elif unit.lower() == "ppm":
                 warnings.append("Convert ppm to %")
                 suggest.update(unit="%", copper=str(pct))
+        for key in EXTRA:
+            value=row.get(key,"").strip()
+            if value:
+                grade_ppm=number(value)
+                if grade_ppm is None or not 0<=grade_ppm<=1_000_000:
+                    errors.append("Invalid "+key.replace("_"," "))
         result.append(
             dict(
                 id=i,

@@ -84,3 +84,12 @@ def test_anomaly():
         )
         assert analyze(rs)["count"] == int(n >= 8)
         assert not rs[-1].get("anomaly")
+
+@pytest.mark.parametrize("v,valid",[("",True),("0",True),("1000001",False),("-1",False),("NaN",False)])
+def test_optional_ppm(v,valid):
+    data=parse(f"sample_id,latitude,longitude,copper,unit,zinc_ppm\nABC,-13,28,1,%,{v}".encode())
+    assert (validate(data)[0]["status"]=="Valid")==valid
+
+def test_repeated_field():
+    with pytest.raises(ValueError):
+        parse(b"sample_id,latitude,longitude,copper,unit,zinc_ppm,zinc_ppm\n")

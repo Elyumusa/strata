@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import json, csv
-from rules import validate, parse, analyze, FIELDS
+from rules import validate, parse, analyze, columns
 
 dest = Path("dist")
 raw = Path("demo.csv").read_bytes()
@@ -18,6 +18,6 @@ survey = dict(
 (dest / "survey.json").write_text(json.dumps(survey))
 (dest / "demo.csv").write_bytes(raw)
 with (dest / "valid.csv").open("w", newline="") as out:
-    w = csv.DictWriter(out, fieldnames=FIELDS)
+    w = csv.DictWriter(out, fieldnames=columns(rows[0]["values"]))
     w.writeheader()
     w.writerows(r["values"] for r in rows if r["status"] == "Valid")

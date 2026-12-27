@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from rules import parse, validate, FIELDS, analyze
+from rules import parse, validate, columns, analyze
 
 ROOT = Path(__file__).parent
 URL = os.getenv("DATABASE_URL")
@@ -138,7 +138,7 @@ def correct(key: str, idx: int, edit: Edit):
         if not 0 <= idx < len(rows):
             raise HTTPException(404, "Sample not found")
         if (
-            set(edit.values) != set(FIELDS)
+            set(edit.values) != set(rows[idx])
             or any(len(v) > 80 or "\x00" in v for v in edit.values.values())
             or not edit.reason.strip()
         ):
@@ -178,10 +178,11 @@ def download(key: str, mode: str):
     elif mode == "valid":
         out = io.StringIO()
         w = csv.writer(out)
-        w.writerow(FIELDS)
+        fields=columns(d["rows"][0])
+        w.writerow(fields)
         for r in validate(d["rows"]):
             if r["status"] == "Valid":
-                w.writerow([r["values"][k].strip() for k in FIELDS])
+                w.writerow([r["values"][k].strip() for k in fields])
         body = out.getvalue()
     else:
         raise HTTPException(404)
