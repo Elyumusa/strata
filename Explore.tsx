@@ -87,13 +87,17 @@ export function Explore({
     () =>
       rows
         .filter(
-          (r) => r.status === "Valid" && r.point && r.values[element]?.trim(),
+          (r) =>
+            (r.status === "Valid" || r.status === "Accepted") &&
+            r.point &&
+            r.measured[element] !== undefined,
         )
         .map((r) => ({
           r,
           point: r.point!,
           pos: project(r.point!),
-          v: +r.values[element],
+          v: r.measured[element],
+          below: r.censored.includes(element),
         })),
     [rows, element],
   );
@@ -106,6 +110,7 @@ export function Explore({
         : samples,
     [samples, units, rock],
   );
+  const belowCount = data.filter((p) => p.below).length;
   const ids = useMemo(
     () =>
       mode === "Clusters"
@@ -239,7 +244,11 @@ export function Explore({
                   </option>
                 ))}
             </select>
-            <span>{data.length} valid measurements</span>
+            <span>
+              {data.length} valid measurements
+              {belowCount > 0 &&
+                ` · ${belowCount} below detection, shown at half the limit`}
+            </span>
           </>
         )}
         <div className="spacer" />
@@ -368,7 +377,8 @@ export function Explore({
                     onClick={() => P(p.r.id)}
                   >
                     <title>
-                      {p.r.values.sample_id} · {p.v} {elements[element]}
+                      {p.r.values.sample_id} · {p.below ? "<" + p.v * 2 : p.v}{" "}
+                      {elements[element]}
                     </title>
                   </circle>
                 ))}
@@ -499,8 +509,11 @@ export function Explore({
                 .filter(([k]) => k in current.r.values)
                 .map(([k, name]) => (
                   <div className="measure" key={k}>
-                    <span>{name}</span>
-                    <b>{current.r.values[k].trim() || "—"}</b>
+                    <span>{k === "copper" ? "Cu" : name}</span>
+                    <b>
+                      {current.r.values[k].trim() || "—"}{" "}
+                      {k === "copper" && current.r.values.unit}
+                    </b>
                   </div>
                 ))}
               <button onClick={() => select(current.r)}>Inspect record</button>

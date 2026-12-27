@@ -6,10 +6,10 @@
 
 ## Try it in a minute
 
-1. Open the read-only demo. The survey contains 120 **synthetic** samples. Of these, 103 pass, 13 need review and four contain errors.
+1. Open the read-only demo. The survey contains 120 **synthetic** samples. Of these, 112 pass, four need review and four contain errors.
 2. Toggle **◆ USGS** to inspect 34 historical deposits. Select Mindola–Nkana N–S to see the pre-mining deposit grade. These reference points stay separate from survey grades.
 3. Set **Radius** to **25 km** around Mindola–Nkana. The map and table show 29 nearby samples, ordered by distance in the table. Clear filters to restore all 120.
-4. Open **Samples**, search for **CB-1001** and inspect its 18,000 ppm result. In the writable local app, apply the suggested conversion to 1.8%, enter a reason and save. **History** shows the change. The validated export now contains 104 rows.
+4. Open **Samples**, search for **CB-1013** and inspect its missing copper grade. In the writable local app, enter a reason and choose **Accept as recorded**. **History** shows the decision. The validated export now contains 113 rows, with the grade still blank.
 
 The [v0.2 captioned video](docs/walkthrough.mp4) shows the writable workflow. A [text transcript](https://strata-copperbelt.edgytoffee17.chatgpt.site/watch.html) is available below the player.
 
@@ -100,9 +100,15 @@ UTF-8 comma-separated text, header required, up to 2 MB and 5,000 records. Five 
     sample_id,latitude,longitude,copper,unit
     TEST-001,-12.81,28.22,18000,ppm
 
-Use WGS84 decimal degrees. IDs start with a letter or digit and allow ASCII letters, digits, dots, dashes and underscores. Duplicate checks ignore case and surrounding spaces. Invalid IDs, duplicates, impossible coordinates, invalid units and physically impossible grades block validation. Valid coordinates outside the broad regional box (21–34° E, 8–19° S) trigger review. This is a heuristic, not a boundary check. Check suspected swaps against field records. Missing grades and ppm values require review. No imputation occurs. High grades within the physical range remain eligible. A pass cannot establish scientific accuracy.
+Use WGS84 decimal degrees. IDs start with a letter or digit and allow ASCII letters, digits, dots, dashes and underscores. Duplicate checks ignore case and surrounding spaces. Invalid IDs, duplicates, impossible coordinates, invalid units and physically impossible grades block validation. Valid coordinates outside the broad regional box (21–34° E, 8–19° S) trigger review. This is a heuristic, not a boundary check. Check suspected swaps against field records. Missing grades require review.
 
-The validated export includes only passing rows, strips surrounding spaces and uses standard column order. Original downloads are unmodified. Treat external CSVs as untrusted when opening in spreadsheet software.
+- **Units.** Both % and ppm are valid. Strata keeps the recorded value and converts to % only for statistics and maps. An export can therefore contain both units, so read the `unit` column. In a survey that mixes units, a ppm value below 10 triggers review because it may be a mislabelled %.
+- **Below detection.** Write `<0.01` when the lab could not detect the element. The text is kept in exports. Statistics and maps use half the limit. Small negative values such as `-0.005` trigger review with `<0.005` suggested. The codes -99, -999, -9999 and -99999 are treated as missing.
+- **Accept with reason.** A sample with warnings can be accepted unchanged if you give a reason. It then joins the validated export and statistics. Errors cannot be accepted. Editing the sample cancels the acceptance. The export itself does not mark accepted rows. History does.
+
+High grades within the physical range remain eligible. A pass cannot establish scientific accuracy.
+
+The validated export includes passing and accepted rows, strips surrounding spaces and uses standard column order. Original downloads are unmodified. Treat external CSVs as untrusted when opening in spreadsheet software.
 
 ## Run the tests
 
@@ -122,11 +128,12 @@ In a second terminal, activate the same virtual environment and run the browser 
 python smoke.py
 python check_ui.py
 python explore_ui.py
+python review_ui.py
 ```
 
-For a PostGIS run, replace the SQLite server with the Compose stack above, then run `python verify_pg.py` and all three browser checks. Use `CHROME` to choose a compatible local Chromium executable.
+For a PostGIS run, replace the SQLite server with the Compose stack above, then run `python verify_pg.py` and all four browser checks. Use `CHROME` to choose a compatible local Chromium executable.
 
-[Local results](docs/verification.md) include 23 passing tests, two dependency warnings and browser checks against both databases. [GitHub Actions](https://github.com/Elyumusa/strata/actions/workflows/check.yml) runs the checks on pushes and pull requests.
+[Local results](docs/verification.md) for v0.3 include 23 passing tests, two dependency warnings and browser checks against both databases. [GitHub Actions](https://github.com/Elyumusa/strata/actions/workflows/check.yml) runs the checks on pushes and pull requests.
 
 ## Performance (v0.2 baseline)
 
@@ -151,7 +158,7 @@ Run `python benchmark.py` against a **disposable** server. The default run creat
 
 - Single-user local prototype. The writable server lacks authentication, tenant isolation, backup automation and undo. Keep it on localhost and use non-confidential data.
 - The region check uses a rectangle. Distance to a deposit cannot establish mineralization. The relief image has limited coverage.
-- Outliers are advisory. The survey needs at least eight valid percentage grades for screening. Filters change the map and table while quality metrics and exports cover the whole survey.
+- Outliers are advisory. The survey needs at least eight grades for screening. Filters change the map and table while quality metrics and exports cover the whole survey.
 - Excel files are unsupported. Drillhole logs use measured depth and do not reconstruct 3D trajectories. Audit history is an application log with no independent tamper protection.
 
 ## Versions and deployment

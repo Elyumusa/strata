@@ -25,6 +25,7 @@ jobs:
           python smoke.py
           python check_ui.py
           python explore_ui.py
+          python review_ui.py
           kill "$server"
           wait "$server" || true
       - name: Verify PostgreSQL and PostGIS
@@ -35,3 +36,4 @@ jobs:
           python smoke.py
           python check_ui.py
           python explore_ui.py
+          python review_ui.py

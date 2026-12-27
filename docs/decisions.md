@@ -10,7 +10,7 @@ Changing one ID can resolve a duplicate in another row. Running the same rules a
 
 ## Separate validity from statistical screening
 
-A valid grade can still be unusual. With at least eight valid percentage grades, Strata uses inclusive quartiles and flags observations outside Q1 − 1.5 × IQR through Q3 + 1.5 × IQR. A zero IQR flags any departure from the common quartile. Screening does not change export eligibility. Mixed geological populations can distort these limits.
+A valid grade can still be unusual. With at least eight usable grades, Strata uses inclusive quartiles and flags observations outside Q1 − 1.5 × IQR through Q3 + 1.5 × IQR. A zero IQR flags any departure from the common quartile. Screening does not change export eligibility. Mixed geological populations can distort these limits.
 
 ## Use two spatial paths
 
@@ -29,3 +29,15 @@ DBSCAN uses three-dimensional chord distance on a sphere of radius 6,371.0088 km
 Heatmap bins use a fixed Mercator grid anchored at the equator and prime meridian. One unit is 0.01 projected degrees, roughly 1.08 km in this region. Cells show arithmetic means without interpolation, weighting or uncertainty estimates. Changing grid size changes aggregation. Compare counts before interpreting differences.
 
 The drillhole viewer renders one-dimensional measured depths. Missing intervals are gaps, unassayed intervals have no grade bar, and zero is a measured value. Grade bars scale independently per hole. The model lacks survey angles and cannot infer true thickness.
+
+## Keep the lab's value and convert a copy
+
+A ppm result is correct data, so it passes. `measure` in `rules.py` returns a separate number for statistics and maps, with copper in %. The recorded text is never rewritten. The cost is that one export can hold two units.
+
+## Treat below detection as a measurement
+
+`<0.01` says the grade is somewhere between 0 and 0.01. Rejecting it, or dropping it, would remove low grades and push averages up. Half the limit stands in for it in statistics and maps. This is a common convention and a crude one. When the survey median falls at or under the highest limit, Strata reports it as below that limit because the exact number would come from the substitution. Below-detection samples are never flagged as outliers. A negative number is ambiguous, so a person confirms the suggested limit.
+
+## Derive acceptance from history
+
+An acceptance is an event in the edit log that lists the warnings the person saw. No separate flag is stored. The status is recomputed each time from the row's latest event. An edit cancels it, and a new warning is not covered by an old acceptance. Errors always win. Existing databases need no migration.

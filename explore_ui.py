@@ -14,14 +14,14 @@ with sync_playwright() as p:
     page.get_by_text("Explore", exact=True).first.click()
     label = page.get_by_label
     label("Rock unit", exact=True).wait_for()
-    assert page.locator(".atlas circle").count() == 103
+    assert page.locator(".atlas circle").count() == 112
     label("Element", exact=True).select_option("nickel_ppm")
-    page.wait_for_function("document.querySelectorAll('.atlas circle').length < 103")
-    assert 0 < page.locator(".atlas circle").count() < 103
+    page.wait_for_function("document.querySelectorAll('.atlas circle').length < 112")
+    assert 0 < page.locator(".atlas circle").count() < 112
     label("Element", exact=True).select_option("copper")
     label("Rock unit", exact=True).select_option("Shale")
-    page.wait_for_function("document.querySelectorAll('.atlas circle').length < 103")
-    assert 0 < page.locator(".atlas circle").count() < 103
+    page.wait_for_function("document.querySelectorAll('.atlas circle').length < 112")
+    assert 0 < page.locator(".atlas circle").count() < 112
     label("Rock unit", exact=True).select_option("")
     assert not errors, errors
     print("Lithology and element checks passed")
@@ -35,7 +35,7 @@ with sync_playwright() as p:
     label("Map mode").select_option("Heatmap")
     page.locator(".cellInfo").wait_for()
     count = page.locator(".atlas rect").count()
-    assert 0 < count < 103
+    assert 0 < count < 112
     label("Grid size").select_option("25")
     assert page.locator(".atlas rect").count() < count
     page.locator(".atlas rect").nth(2).click()

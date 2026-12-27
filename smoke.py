@@ -28,7 +28,7 @@ with sync_playwright() as p:
         """Number(document.querySelector('[data-rendered]')?.dataset.rendered) >= 120""",
         timeout=12000,
     )
-    page.get_by_text("86.7%").first.wait_for()
+    page.get_by_text("94.2%").first.wait_for()
     page.get_by_text("History").first.click()
     page.get_by_text("Synthetic benchmark", exact=False).first.wait_for()
     page.get_by_text("Overview").first.click()

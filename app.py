@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from rules import parse, validate, columns, analyze
+from rules import parse, validate, columns, analyze, apply_acceptances, EXPORTED
 
 ROOT = Path(__file__).parent
 URL = os.getenv("DATABASE_URL")
@@ -106,22 +106,41 @@ def fetch(q, key):
     )
 
 
+def history(q, key, revision):
+    return [
+        json.loads(e[0])
+        for e in q(
+            "SELECT event FROM edits WHERE survey=? AND revision<=? ORDER BY revision DESC",
+            key,
+            revision,
+        ).fetchall()
+    ]
+
+
 @app.get("/api/surveys/{key}")
 def read(key: str):
     with db() as q:
         d = fetch(q, key)
         d.pop("original")
-        d["rows"] = validate(d["rows"])
+        d["history"] = history(q, key, d["revision"])
+        d["rows"] = apply_acceptances(validate(d["rows"]), d["history"])
         d["stats"] = analyze(d["rows"])
-        d["history"] = [
-            json.loads(e[0])
-            for e in q(
-                "SELECT event FROM edits WHERE survey=? AND revision<=? ORDER BY revision DESC",
-                key,
-                d["revision"],
-            ).fetchall()
-        ]
         return d
+
+
+def record(q, key, revision, rows, event):
+    """Save rows and their history event together, unless someone saved first."""
+    if (
+        q(
+            "UPDATE surveys SET records=?, revision=revision+1 WHERE id=? AND revision=?",
+            json.dumps(rows),
+            key,
+            revision,
+        ).rowcount
+        != 1
+    ):
+        raise HTTPException(409, "Refresh and retry.")
+    q("INSERT INTO edits VALUES(?,?,?)", key, revision + 1, json.dumps(event))
 
 
 class Edit(BaseModel):
@@ -152,20 +171,44 @@ def correct(key: str, idx: int, edit: Edit):
                 422,
                 "Change a value and resolve all errors on this sample before saving.",
             )
-        if (
-            q(
-                "UPDATE surveys SET records=?, revision=revision+1 WHERE id=? AND revision=?",
-                json.dumps(rows),
-                key,
-                edit.revision,
-            ).rowcount
-            != 1
-        ):
-            raise HTTPException(409, "Refresh and retry.")
         event = dict(
             at=now(), id=idx, before=old, after=edit.values, reason=edit.reason
         )
-        q("INSERT INTO edits VALUES(?,?,?)", key, edit.revision + 1, json.dumps(event))
+        record(q, key, edit.revision, rows, event)
+    return read(key)
+
+
+class Acceptance(BaseModel):
+    revision: int
+    reason: str = Field(max_length=300)
+
+
+@app.post("/api/surveys/{key}/{idx}/accept")
+def accept(key: str, idx: int, body: Acceptance):
+    with db() as q:
+        d = fetch(q, key)
+        rows = d["rows"]
+        if not 0 <= idx < len(rows):
+            raise HTTPException(404, "Sample not found")
+        if not body.reason.strip():
+            raise HTTPException(422, "Provide a reason.")
+        if d["revision"] != body.revision:
+            raise HTTPException(409, "Dataset changed. Refresh and retry.")
+        past = history(q, key, d["revision"])
+        current = apply_acceptances(validate(rows), past)[idx]
+        if current["status"] != "Review":
+            raise HTTPException(
+                422, "Only samples in review can be accepted. Correct errors instead."
+            )
+        event = dict(
+            at=now(),
+            id=idx,
+            before=rows[idx],
+            after=rows[idx],
+            reason=body.reason,
+            accepted=current["issues"],
+        )
+        record(q, key, body.revision, rows, event)
     return read(key)
 
 
@@ -173,6 +216,7 @@ def correct(key: str, idx: int, edit: Edit):
 def download(key: str, mode: str):
     with db() as q:
         d = fetch(q, key)
+        past = history(q, key, d["revision"])
     if mode == "original":
         body = base64.b64decode(d["original"])
     elif mode == "valid":
@@ -180,8 +224,8 @@ def download(key: str, mode: str):
         w = csv.writer(out)
         fields = columns(d["rows"][0])
         w.writerow(fields)
-        for r in validate(d["rows"]):
-            if r["status"] == "Valid":
+        for r in apply_acceptances(validate(d["rows"]), past):
+            if r["status"] in EXPORTED:
                 w.writerow([r["values"][k].strip() for k in fields])
         body = out.getvalue()
     else:

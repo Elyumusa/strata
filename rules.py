@@ -44,19 +44,54 @@ def number(v):
         pass
 
 
+# Codes that databases and labs commonly write in place of a missing number.
+MISSING_CODES = {-99, -999, -9999, -99999}
+# A negative number up to this size is read as a detection limit. In percent.
+LARGEST_LIMIT = 0.1
+# In a survey that also uses %, a ppm value below this may be a mislabelled %.
+LOW_PPM = 10
+
+
+def measure(text, per_percent):
+    """Read one assay. Returns (value in the recorded unit, censored, problem, suggestion).
+
+    "<5" means the lab could not detect the element below 5. The true value is
+    unknown, so half the limit stands in for it and censored marks the substitution.
+    """
+    if text.startswith("<"):
+        limit = number(text[1:])
+        if limit is None or not 0 < limit <= 100 * per_percent:
+            return None, False, "error", None
+        return limit / 2, True, None, None
+    value = number(text)
+    if value is None:
+        return None, False, "error", None
+    if value in MISSING_CODES:
+        return None, False, "missing code", ""
+    if value < 0:
+        if -value <= LARGEST_LIMIT * per_percent:
+            return None, False, "negative", "<" + text.lstrip("-")
+        return None, False, "error", None
+    return value, False, None, None
+
+
 def region(y, x):
     return -19 <= y <= -8 and 21 <= x <= 34
 
 
 def validate(records):
     counts = Counter(r["sample_id"].strip().upper() for r in records)
+    units = {r["unit"].strip().lower() for r in records if r["copper"].strip()}
+    mixed = {"%", "ppm"} <= units
     result = []
     for i, row in enumerate(records):
         sid, lat, lon, grade, unit = [row[k].strip() for k in FIELDS]
-        y, x, g = map(number, [lat, lon, grade])
+        y, x = map(number, [lat, lon])
         errors = []
         warnings = []
         suggest = {}
+        measured = {}
+        censored = []
         if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_.-]*", sid):
             errors.append("Invalid sample ID")
         elif counts[sid.upper()] > 1:
@@ -72,25 +107,40 @@ def validate(records):
                 suggest.update(latitude=lon, longitude=lat)
             else:
                 warnings.append("Outside survey region")
-        if unit.lower() not in ("%", "ppm"):
+        unit = unit.lower()
+        if unit not in ("%", "ppm"):
             errors.append("Unknown copper unit")
         if not grade:
             warnings.append("Missing copper grade")
-        elif g is None or g < 0:
-            errors.append("Invalid copper grade")
-        elif unit.lower() in ("%", "ppm"):
-            pct = g / 10000 if unit.lower() == "ppm" else g
-            if pct > 100:
-                errors.append("Copper exceeds 100%")
-            elif unit.lower() == "ppm":
-                warnings.append("Convert ppm to %")
-                suggest.update(unit="%", copper=str(pct))
-        for key in EXTRA:
-            value = row.get(key, "").strip()
-            if value:
-                grade_ppm = number(value)
-                if grade_ppm is None or not 0 <= grade_ppm <= 1_000_000:
-                    errors.append("Invalid " + key.replace("_", " "))
+        # Each assay: field, text, units per 1%, name used in messages.
+        assays = [("copper", grade, 10000 if unit == "ppm" else 1, "copper grade")]
+        assays += [
+            (k, row.get(k, "").strip(), 10000, k.replace("_", " ")) for k in EXTRA
+        ]
+        for key, text, per_percent, label in assays:
+            if not text:
+                continue
+            value, below, problem, fix = measure(text, per_percent)
+            if problem == "error":
+                errors.append("Invalid " + label)
+            elif problem:
+                warnings.append(
+                    f"Missing-value code in {label}"
+                    if problem == "missing code"
+                    else f"Negative {label}. May mean below detection"
+                )
+                suggest[key] = fix
+            elif value > 100 * per_percent:
+                errors.append(
+                    "Copper exceeds 100%" if key == "copper" else "Invalid " + label
+                )
+            else:
+                # Copper is compared in %. The other columns are always ppm.
+                measured[key] = value / per_percent if key == "copper" else value
+                if below:
+                    censored.append(key)
+                elif key == "copper" and mixed and unit == "ppm" and 0 < value < LOW_PPM:
+                    warnings.append("Very low ppm in a mixed-unit survey. Check unit")
         result.append(
             dict(
                 id=i,
@@ -98,20 +148,53 @@ def validate(records):
                 issues=errors + warnings,
                 status="Error" if errors else "Review" if warnings else "Valid",
                 suggest=suggest,
+                measured=measured,
+                censored=censored,
                 point=[x, y] if mapped else None,
             )
         )
     return result
 
 
+EXPORTED = ("Valid", "Accepted")
+
+
+def apply_acceptances(rows, history):
+    """Mark rows whose current warnings a person has accepted. History is newest first.
+
+    Only a row's latest event counts, so a later edit cancels an acceptance. Every
+    current warning must be one the person saw. Errors can never be accepted.
+    """
+    latest = {}
+    for event in history:
+        latest.setdefault(event["id"], event)
+    for r in rows:
+        accepted = latest.get(r["id"], {}).get("accepted", [])
+        if r["status"] == "Review" and set(r["issues"]) <= set(accepted):
+            r["status"] = "Accepted"
+    return rows
+
+
 def analyze(rows):
     from statistics import median, quantiles
 
-    eligible = [r for r in rows if r["status"] == "Valid"]
-    grades = [float(r["values"]["copper"]) for r in eligible]
+    eligible = [
+        r for r in rows if r["status"] in EXPORTED and "copper" in r["measured"]
+    ]
+    grades = [r["measured"]["copper"] for r in eligible]
+    # A censored grade is stored as half its limit, so doubling restores the limit.
+    limits = [
+        2 * r["measured"]["copper"] for r in eligible if "copper" in r["censored"]
+    ]
+    middle = median(grades) if grades else None
+    # At or under the highest limit, the median depends on values nobody measured.
+    # Report "below that limit" instead of a number.
+    unknown = bool(limits) and middle <= max(limits)
     summary = dict(
         n=len(grades),
-        median=median(grades) if grades else None,
+        median=None if unknown else middle,
+        median_below=max(limits) if unknown else None,
+        censored=len(limits),
         count=0,
         low=None,
         high=None,
@@ -122,6 +205,8 @@ def analyze(rows):
     margin = 1.5 * (q3 - q1)
     summary.update(low=q1 - margin, high=q3 + margin)
     for r, g in zip(eligible, grades):
+        if "copper" in r["censored"]:
+            continue
         if g < summary["low"] or g > summary["high"]:
             r["anomaly"] = "Low Cu" if g < summary["low"] else "High Cu"
             summary["count"] += 1

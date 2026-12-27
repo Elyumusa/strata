@@ -37,6 +37,9 @@ export type Row = {
   issues: string[];
   anomaly?: string;
   suggest: Values;
+  // Copper in %, other elements in ppm. Half the limit when below detection.
+  measured: Record<string, number>;
+  censored: string[];
   status: string;
   point: [number, number] | null;
 };
@@ -44,6 +47,8 @@ type Data = {
   stats: {
     n: number;
     median: number | null;
+    median_below: number | null;
+    censored: number;
     low: number | null;
     high: number | null;
     count: number;
@@ -58,15 +63,18 @@ type Data = {
     before: Values;
     after: Values;
     reason: string;
+    accepted?: string[];
   }[];
 };
 const requiredFields = ["sample_id", "latitude", "longitude", "copper", "unit"];
 const colors: Values = {
   Valid: "#58d5ad",
+  Accepted: "#86b9ff",
   Review: "#f5bb56",
   Error: "#ff716b",
 };
 const statuses = Object.keys(colors);
+const unresolved = (r: Row) => r.status === "Review" || r.status === "Error";
 function dot(s: string) {
   return <i style={{ background: colors[s] }} />;
 }
@@ -444,7 +452,7 @@ function App() {
   const fields = [...requiredFields, ...extra];
   const counts = statuses.map((s) => rows.filter((r) => r.status === s).length);
   const flagged = rows
-    .filter((r) => r.status !== "Valid")
+    .filter(unresolved)
     .sort((a, b) => a.status.localeCompare(b.status));
   const filtered = rows.filter(
     (r) =>
@@ -452,7 +460,7 @@ function App() {
       (filter === "All" ||
         filter === r.status ||
         (filter === "Outliers" && r.anomaly) ||
-        (filter === "Flagged" && r.status !== "Valid")) &&
+        (filter === "Flagged" && unresolved(r))) &&
       [r.values.sample_id, ...r.issues]
         .join(" ")
         .toLowerCase()
@@ -468,16 +476,16 @@ function App() {
     R("");
     M(demoOnly ? "Inspect sample" : "Edit sample");
   }
-  async function save() {
+  async function save(accept = false) {
     try {
       D(
-        await api("/" + key + "/" + chosen!.id, {
-          method: "PUT",
+        await api("/" + key + "/" + chosen!.id + (accept ? "/accept" : ""), {
+          method: accept ? "POST" : "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             revision: data!.revision,
-            values: draft,
             reason,
+            ...(accept ? {} : { values: draft }),
           }),
         }),
       );
@@ -487,6 +495,7 @@ function App() {
       E(String(e));
     }
   }
+  const changed = !!chosen && fields.some((f) => draft[f] !== chosen.values[f]);
   const table = (
     <section className="table">
       <h3>
@@ -746,8 +755,16 @@ function App() {
                 {data.stats.count}{" "}
                 {data.stats.count === 1 ? "outlier" : "outliers"}
               </button>{" "}
-              <b>Survey median Cu {data.stats.median?.toFixed(3) ?? "—"}%</b> ·{" "}
-              {data.stats.n} valid samples ·{" "}
+              <b>
+                Survey median Cu{" "}
+                {data.stats.median_below !== null
+                  ? "<" + +data.stats.median_below.toPrecision(4)
+                  : (data.stats.median?.toFixed(3) ?? "—")}
+                %
+              </b>{" "}
+              · {data.stats.n} grades ·{" "}
+              {data.stats.censored > 0 &&
+                data.stats.censored + " below detection · "}
               {data.stats.low === null ? (
                 "Need 8 valid grades for screening"
               ) : (
@@ -782,6 +799,9 @@ function App() {
                   {h.after.sample_id} · Record {h.id + 1}
                 </b>{" "}
                 — {h.reason}
+                {h.accepted && (
+                  <p>Accepted as recorded · {h.accepted.join(" · ")}</p>
+                )}
                 <p>
                   {fields
                     .filter((f) => h.before[f] !== h.after[f])
@@ -837,7 +857,8 @@ function App() {
                   <p>{requiredFields.join(", ")}</p>
                   <p>
                     Optional columns · cobalt_ppm, zinc_ppm, nickel_ppm. Leave
-                    unmeasured values blank.
+                    unmeasured values blank. Write results below detection as
+                    &lt;0.01.
                   </p>
                   <a href="/api/surveys/demo/csv/original">
                     Download synthetic example
@@ -871,11 +892,13 @@ function App() {
                         : "/api/surveys/" + key + "/csv/valid"
                     }
                   >
-                    Validated CSV · Full survey · {counts[0]} samples
+                    Validated CSV · Full survey · {counts[0] + counts[1]}{" "}
+                    samples
                   </a>
                   <p>
                     Excludes {flagged.length} unresolved samples. Includes saved
-                    corrections.
+                    corrections and {counts[1]} accepted with a reason. Copper
+                    keeps its recorded unit, so check the unit column.
                   </p>
                   <a
                     className="option"
@@ -933,6 +956,22 @@ function App() {
                           />
                         </label>
                         <button className="primary">Save correction</button>
+                        {chosen.status === "Review" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={!reason.trim() || changed}
+                              onClick={() => save(true)}
+                            >
+                              Accept as recorded
+                            </button>
+                            <small>
+                              {changed
+                                ? "You changed a value. Save it as a correction."
+                                : "Accepting keeps the values, records your reason and includes the sample in exports."}
+                            </small>
+                          </>
+                        )}
                       </>
                     )}
                   </form>
