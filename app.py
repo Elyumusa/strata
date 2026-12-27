@@ -178,7 +178,7 @@ def download(key: str, mode: str):
     elif mode == "valid":
         out = io.StringIO()
         w = csv.writer(out)
-        fields=columns(d["rows"][0])
+        fields = columns(d["rows"][0])
         w.writerow(fields)
         for r in validate(d["rows"]):
             if r["status"] == "Valid":

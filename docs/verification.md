@@ -1,3 +1,39 @@
+# Strata v0.3 verification
+
+Local checks run on 27 December 2026. These are distinct from hosted GitHub Actions results. The previous v0.2 record follows below.
+
+- Production and static builds passed TypeScript and Vite compilation.
+- Python validation and API tests passed, including malformed optional grades, blanks, zeros, repeated fields and export round trips.
+- Node checks passed for DBSCAN border points and noise, polygon interiors and holes, cell aggregation, overlapping intervals, invalid depths and conflicting collars.
+- Both browser runs below exercised imports, corrections, exports, the USGS layer and advisory outliers. Explore checks switched elements, filtered by rock type, changed cluster radius and cell size, selected a collar, checked missing grades, rejected malformed input and checked narrow-screen layout.
+
+```text
+23 passed, 2 warnings in 0.40s
+{"sqlite":"3.55.0","deposits":34}
+OK
+USGS passed
+Geography passed 29
+Outlier filter passed
+Lithology and element checks passed
+DBSCAN passed 3 clusters
+Grade heatmap passed 36
+Drillhole logs passed
+Drillhole sizing, layout and session checks passed
+{"postgres":"17.12 (Debian 17.12-0+deb13u1)","postgis":"3.5.2","deposits":34}
+{'postgres': '17.12 (Debian 17.12-0+deb13u1)', 'postgis': '3.5.2', 'deposits': 34}
+Spatial parity passed
+OK
+USGS passed
+Geography passed 29
+Outlier filter passed
+Lithology and element checks passed
+DBSCAN passed 3 clusters
+Grade heatmap passed 36
+Drillhole logs passed
+Drillhole sizing, layout and session checks passed
+
+```
+
 # Verification record
 
 Run on 27 December 2026 for the v0.2 application at `677bf21`. This is a local execution record. GitHub Actions runs independently on pushes and pull requests.

@@ -19,3 +19,13 @@ The browser calculates spherical distances to a selected deposit and orders samp
 ## Keep the public demo read-only
 
 The static build contains only checked-in fixtures. It has no connection to local uploads or audit history. The writable API has no authentication, so the local server binds to loopback. A shared deployment would need authentication, access isolation, backups, and operational monitoring.
+
+## v0.3 exploration
+
+Grade maps use the valid population for each element. Filtering by rock unit uses even–odd point-in-polygon membership and does not change the validated export. Polygon topology, coordinate provenance and geological interpretation remain the survey owner's responsibility.
+
+DBSCAN uses three-dimensional chord distance on a sphere of radius 6,371.0088 km, with a geographic grid to narrow candidate searches in the validated region. Minimum points includes the point itself. IDs can change with the filtered population or row order. High sampling density can reflect field design alone.
+
+Heatmap bins use a fixed Mercator grid anchored at the equator and prime meridian. One unit is 0.01 projected degrees, roughly 1.08 km in this region. Cells show arithmetic means without interpolation, weighting or uncertainty estimates. Changing grid size changes aggregation. Compare counts before interpreting differences.
+
+The drillhole viewer renders one-dimensional measured depths. Missing intervals are gaps, unassayed intervals have no grade bar, and zero is a measured value. Grade bars scale independently per hole. The model lacks survey angles and cannot infer true thickness.

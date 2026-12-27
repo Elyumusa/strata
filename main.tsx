@@ -1,4 +1,4 @@
-import {Explore} from "./Explore"
+import { Explore } from "./Explore";
 import { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -438,8 +438,10 @@ function App() {
   }, []);
   if (!data) return <main>{error || "Opening Strata…"}</main>;
   const { rows, history } = data;
-  const extra=["cobalt_ppm","zinc_ppm","nickel_ppm"].filter(k=>k in rows[0].values);
-  const fields=[...requiredFields,...extra];
+  const extra = ["cobalt_ppm", "zinc_ppm", "nickel_ppm"].filter(
+    (k) => k in rows[0].values,
+  );
+  const fields = [...requiredFields, ...extra];
   const counts = statuses.map((s) => rows.filter((r) => r.status === s).length);
   const flagged = rows
     .filter((r) => r.status !== "Valid")
@@ -525,7 +527,8 @@ function App() {
                 "Latitude",
                 "Longitude",
                 ...(radius ? ["Distance"] : []),
-                "Copper",...extra.map(k=>k.replace("_"," ")),
+                "Copper",
+                ...extra.map((k) => k.replace("_", " ")),
                 "Status",
                 "Finding",
                 "",
@@ -546,7 +549,10 @@ function App() {
                     ? r.values.copper + " " + r.values.unit
                     : "—"}
                 </td>
-                {extra.map(k=><td key={k}>{r.values[k]||"—"}</td>)}<td style={{ color: colors[r.status] }}>
+                {extra.map((k) => (
+                  <td key={k}>{r.values[k] || "—"}</td>
+                ))}
+                <td style={{ color: colors[r.status] }}>
                   {dot(r.status)}
                   {r.status}
                 </td>
@@ -600,7 +606,7 @@ function App() {
               onClick={() => go(i)}
             >
               <Icon />
-              {["Overview", "Samples", "History","Explore"][i]}
+              {["Overview", "Samples", "History", "Explore"][i]}
             </button>
           ))}
           <div className="spacer" />
@@ -622,7 +628,7 @@ function App() {
         {!modal && error && <p>{error}</p>}
         <div className="title">
           <div>
-            <b className="eyebrow">SURVEY WORKSPACE</b>
+            <b className="eyebrow">STRATA v0.3 · SURVEY WORKSPACE</b>
             <h1>
               <button onClick={() => M("Select dataset")}>
                 {data.name}
@@ -754,7 +760,15 @@ function App() {
             </article>
           </section>
         )}
-        {tab===3?<Explore key={key} rows={rows} select={edit} demo={key==="demo"} readonly={demoOnly}/>:tab !== 2 ? (
+        {tab === 3 ? (
+          <Explore
+            key={key}
+            rows={rows}
+            select={edit}
+            demo={key === "demo"}
+            readonly={demoOnly}
+          />
+        ) : tab !== 2 ? (
           table
         ) : (
           <section>
@@ -820,7 +834,11 @@ function App() {
                     UTF-8 CSV · Up to 5,000 samples and 2 MB. Use decimal
                     degrees and % or ppm.
                   </p>
-                  <p>{requiredFields.join(", ")}</p><p>Optional columns · cobalt_ppm, zinc_ppm, nickel_ppm. Leave unmeasured values blank.</p>
+                  <p>{requiredFields.join(", ")}</p>
+                  <p>
+                    Optional columns · cobalt_ppm, zinc_ppm, nickel_ppm. Leave
+                    unmeasured values blank.
+                  </p>
                   <a href="/api/surveys/demo/csv/original">
                     Download synthetic example
                   </a>

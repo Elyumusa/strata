@@ -11,7 +11,34 @@
 3. Set **Radius** to **25 km** around Mindola–Nkana. The map and table show 29 nearby samples, ordered by distance in the table. Clear filters to restore all 120.
 4. Open **Samples**, search for **CB-1001** and inspect its 18,000 ppm result. In the writable local app, apply the suggested conversion to 1.8%, enter a reason and save. **History** shows the change. The validated export now contains 104 rows.
 
-The [captioned video](docs/walkthrough.mp4) shows the writable workflow. A [text transcript](https://strata-copperbelt.edgytoffee17.chatgpt.site/watch.html) is available below the player.
+The [v0.2 captioned video](docs/walkthrough.mp4) shows the writable workflow. A [text transcript](https://strata-copperbelt.edgytoffee17.chatgpt.site/watch.html) is available below the player.
+
+## Explore in v0.3
+
+Open **Explore** and use the mode selector above the map. The demo geology, additional assay values and drillholes are **synthetic**. Only the historical USGS deposit layer on Overview represents published deposits.
+
+| Mode | What to try |
+| --- | --- |
+| Grades | Switch between Cu %, Co ppm, Zn ppm and Ni ppm. Select a point to compare measurements or open the record. Select Shale to restrict samples to those polygons. |
+| Clusters | Start with 12 km and four points. Three groups appear. Change the radius to see how density affects membership. Gray markers are noise. |
+| Heatmap | Select a grid cell to see its mean and sample count. The default grid has 36 occupied cells for copper. Empty cells are left blank. |
+| Drillholes | Choose SYN-01 and select 45–72 m. Its 27 m interval shows 2.58% Cu. The 94–120 m interval has no assay. |
+
+### Local files
+
+The assay CSV accepts optional `cobalt_ppm`, `zinc_ppm` and `nickel_ppm` columns. Use blank for unmeasured and 0 for a measured zero. Only valid rows with a measurement for the chosen element enter its map. Original files, corrections and validated exports preserve the extra columns. Existing v0.2 databases keep their original survey. Use a fresh database to see the complete v0.3 fixture without overwriting edits.
+
+The writable edition also accepts two temporary overlays. They stay in the browser until you leave Explore, switch surveys or reload. They are excluded from history and CSV exports.
+
+- **Lithology** accepts a GeoJSON FeatureCollection of closed WGS84 Polygon or MultiPolygon features with a text `properties.lithology`. Coordinates follow longitude, latitude order. Holes in polygons are respected. [Synthetic example](public/synthetic.geojson).
+- **Drillholes** accepts simple comma-separated rows with the exact header below. No quoted commas. Repeat one collar location for each hole, in decimal degrees. Use nonnegative start depths, increasing interval endpoints and Cu percentages from 0 to 100 or blank. Overlaps are rejected. Gaps remain visible. [Synthetic example](public/drillholes.csv).
+
+```csv
+hole_id,latitude,longitude,from_m,to_m,lithology,copper_pct
+SYN-01,-12.71,28.08,45,72,Dolostone,2.58
+```
+
+Both overlays have a 1 MB limit. Drillhole imports allow 5,000 intervals. Explore uses regional coordinates and schematic depth logs. No mineral resources, ore continuity or drill targets are inferred.
 
 ## Architecture
 
@@ -27,6 +54,9 @@ flowchart TD
     Ref["USGS reference data"] --> Map["MapLibre or 2D map"]
     Ref -->|Indexed deposits| PG
     UI --> Map
+    UI --> Explore["Explore · grade maps, DBSCAN and cell means"]
+    Overlay["Local GeoJSON and intervals"] --> Explore
+    Explore --> Logs["Measured-depth log"]
     Demo["Read-only static demo"] --> Map
     Fixtures["Synthetic survey snapshot"] --> Demo
 ```
@@ -65,7 +95,7 @@ Compose runs PostgreSQL 16 and PostGIS 3.4 with local development credentials an
 
 ## Input and validation
 
-UTF-8 comma-separated text, header required, up to 2 MB and 5,000 records. Exactly five columns, any order, up to 80 characters per field.
+UTF-8 comma-separated text, header required, up to 2 MB and 5,000 records. Five required columns in any order and up to three optional columns, up to 80 characters per field.
 
     sample_id,latitude,longitude,copper,unit
     TEST-001,-12.81,28.22,18000,ppm
@@ -82,6 +112,7 @@ Use a fresh, disposable database. The browser tests create surveys and edit test
 python -m pip install -r requirements-dev.txt
 python -m playwright install --with-deps chromium
 python -m pytest -q
+node analysis.test.mjs
 STRATA_DB="$(mktemp)" python -m uvicorn app:app --port 8765
 ```
 
@@ -90,13 +121,14 @@ In a second terminal, activate the same virtual environment and run the browser 
 ```sh
 python smoke.py
 python check_ui.py
+python explore_ui.py
 ```
 
-For a PostGIS run, replace the SQLite server with the Compose stack above, then run `python verify_pg.py` and both browser checks. Use `CHROME` to choose a compatible local Chromium executable.
+For a PostGIS run, replace the SQLite server with the Compose stack above, then run `python verify_pg.py` and all three browser checks. Use `CHROME` to choose a compatible local Chromium executable.
 
-[Local results](docs/verification.md) include 17 passing tests, two dependency warnings and browser checks against both databases. [GitHub Actions](https://github.com/Elyumusa/strata/actions/workflows/check.yml) runs the checks on pushes and pull requests.
+[Local results](docs/verification.md) include 23 passing tests, two dependency warnings and browser checks against both databases. [GitHub Actions](https://github.com/Elyumusa/strata/actions/workflows/check.yml) runs the checks on pushes and pull requests.
 
-## Performance
+## Performance (v0.2 baseline)
 
 Median latency in milliseconds on a local PostgreSQL 17.12 and PostGIS 3.5.2 server, using one sequential client and 20 measured runs per size.
 
@@ -120,12 +152,14 @@ Run `python benchmark.py` against a **disposable** server. The default run creat
 - Single-user local prototype. The writable server lacks authentication, tenant isolation, backup automation and undo. Keep it on localhost and use non-confidential data.
 - The region check uses a rectangle. Distance to a deposit cannot establish mineralization. The relief image has limited coverage.
 - Outliers are advisory. The survey needs at least eight valid percentage grades for screening. Filters change the map and table while quality metrics and exports cover the whole survey.
-- CSV only. The app does not process drillholes, multi-element assays or Excel files. Audit history is an application log with no independent tamper protection.
+- Excel files are unsupported. Drillhole logs use measured depth and do not reconstruct 3D trajectories. Audit history is an application log with no independent tamper protection.
 
 ## Versions and deployment
 
 - [v0.1](https://github.com/Elyumusa/strata/tree/v0.1) introduced validation, correction history, mapping and exports.
 - [v0.2](https://github.com/Elyumusa/strata/tree/v0.2) added USGS deposits, spatial queries, anomaly screening, benchmarks, geographical filters and the static demo.
+
+- [v0.3](https://github.com/Elyumusa/strata/tree/v0.3) adds multi-element assays, rock units, spatial clustering, grade heatmaps and drillhole logs.
 
 To reproduce the public build, run the following after installing dependencies. Serve the resulting `dist` directory at the domain root. Run `npm run build` again before using the writable server.
 

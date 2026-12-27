@@ -4,16 +4,21 @@ from collections import Counter
 FIELDS = ["sample_id", "latitude", "longitude", "copper", "unit"]
 
 
-EXTRA = ["cobalt_ppm","zinc_ppm","nickel_ppm"]
+EXTRA = ["cobalt_ppm", "zinc_ppm", "nickel_ppm"]
+
 
 def columns(row):
-    return FIELDS+[k for k in EXTRA if k in row]
+    return FIELDS + [k for k in EXTRA if k in row]
+
 
 def parse(raw):
     reader = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
     header = [s.strip().lower() for s in next(reader, [])]
     if sorted(header) != sorted(columns(header)):
-        raise ValueError("Required columns (optional cobalt_ppm, zinc_ppm, nickel_ppm): " + ", ".join(FIELDS))
+        raise ValueError(
+            "Required columns (optional cobalt_ppm, zinc_ppm, nickel_ppm): "
+            + ", ".join(FIELDS)
+        )
     records = []
     for i, row in enumerate(reader, 2):
         if not row:
@@ -81,11 +86,11 @@ def validate(records):
                 warnings.append("Convert ppm to %")
                 suggest.update(unit="%", copper=str(pct))
         for key in EXTRA:
-            value=row.get(key,"").strip()
+            value = row.get(key, "").strip()
             if value:
-                grade_ppm=number(value)
-                if grade_ppm is None or not 0<=grade_ppm<=1_000_000:
-                    errors.append("Invalid "+key.replace("_"," "))
+                grade_ppm = number(value)
+                if grade_ppm is None or not 0 <= grade_ppm <= 1_000_000:
+                    errors.append("Invalid " + key.replace("_", " "))
         result.append(
             dict(
                 id=i,
