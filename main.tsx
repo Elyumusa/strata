@@ -33,12 +33,12 @@ type Values = Record<string, string>;
 type Row = {
   id: number;
   values: Values;
-  issues: string[];
+  issues: string[]; anomaly?:string;
   suggest: Values;
   status: string;
   point: [number, number] | null;
 };
-type Data = {
+type Data = { stats:{n:number;median:number|null;low:number|null;high:number|null;count:number};
   name: string;
   revision: number;
   created: string;
@@ -275,7 +275,7 @@ function App() {
   const filtered = rows.filter(
     (r) =>
       (filter === "All" ||
-        filter === r.status ||
+        filter === r.status || (filter==="Outliers" && r.anomaly) ||
         (filter === "Flagged" && r.status !== "Valid")) &&
       [r.values.sample_id, ...r.issues]
         .join(" ")
@@ -331,7 +331,7 @@ function App() {
             P(0);
           }}
         >
-          {["All", "Flagged", ...statuses].map((s) => (
+          {["All", "Flagged", ...statuses,"Outliers"].map((s) => (
             <option value={s} key={s}>
               {s === "All" ? "All statuses" : s}
             </option>
@@ -370,7 +370,7 @@ function App() {
                   {dot(r.status)}
                   {r.status}
                 </td>
-                <td>{r.issues.join(" · ") || "—"}</td>
+                <td>{[...r.issues,r.anomaly].filter(Boolean).join(" · ") || "—"}</td>
                 <td>
                   <button aria-label={"Inspect record " + (r.id + 1)}>
                     <ChevronRight />
@@ -502,6 +502,7 @@ function App() {
             </section>
           </div>
         )}
+        {tab!==2 && <section className="summary"><article><button onClick={()=>go(1,"Outliers")}>{data.stats.count} outliers</button> <b>Median Cu {data.stats.median?.toFixed(3)??"—"}%</b> · {data.stats.n} valid samples · {data.stats.low===null?"Need 8 valid grades for screening":<>1.5 × IQR limits {data.stats.low.toFixed(3)} to {data.stats.high?.toFixed(3)}% Cu</>} · Advisory only</article></section>}
         {tab !== 2 ? (
           table
         ) : (
@@ -619,7 +620,7 @@ function App() {
                   }}
                 >
                   <b>Record {chosen.id + 1}</b>
-                  <p>{chosen.issues.join(" · ") || "Passed validation"}</p>
+                  <p>{chosen.anomaly && <b> · {chosen.anomaly} outlier</b>}{chosen.issues.join(" · ") || "Passed validation"}</p>
                   {Object.keys(chosen.suggest).length > 0 && (
                     <button
                       type="button"

@@ -16,11 +16,22 @@ with sync_playwright() as p:
         timeout=12000,
     )
     page.wait_for_selector(".town")
-    page.get_by_text("◆ USGS",exact=False).click()
+    page.get_by_text("◆ USGS", exact=False).click()
     page.wait_for_selector(".deposit")
-    assert page.locator(".deposit").count()==34
+    assert page.locator(".deposit").count() == 34
     page.get_by_label("USGS deposit").select_option("92")
     assert "2.17%" in page.locator(".site").inner_text()
-    page.get_by_text("◆ USGS",exact=False).click()
-    page.wait_for_selector(".deposit",state="detached")
+    page.get_by_text("◆ USGS", exact=False).click()
+    page.wait_for_selector(".deposit", state="detached")
     print("USGS passed")
+    page.get_by_text("Import CSV").first.click()
+    raw = "sample_id,latitude,longitude,copper,unit\n" + "".join(
+        f"T{i},-12.8,28.2,{40 if i==9 else 1},%\n" for i in range(10)
+    )
+    page.locator("input[type=file]").set_input_files(
+        dict(name="test.csv", mimeType="text/csv", buffer=raw.encode())
+    )
+    page.get_by_text("1 outliers", exact=True).click()
+    assert page.locator("tbody tr").count() == 1
+    assert "High Cu" in page.locator("tbody").inner_text()
+    print("Outlier filter passed")

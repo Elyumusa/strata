@@ -69,3 +69,18 @@ def test_api(tmp_path, monkeypatch):
         assert len(records) == 104 and all(
             r["status"] == "Valid" for r in validate(records)
         )
+
+
+def test_anomaly():
+    from rules import analyze
+
+    for n in [7, 8, 32]:
+        rs = validate(
+            [
+                dict(row, sample_id=str(i), copper="50" if i == 0 else "1")
+                for i in range(n)
+            ]
+            + [dict(row, copper="200")]
+        )
+        assert analyze(rs)["count"] == int(n >= 8)
+        assert not rs[-1].get("anomaly")

@@ -86,3 +86,27 @@ def validate(records):
             )
         )
     return result
+
+
+def analyze(rows):
+    from statistics import median, quantiles
+
+    eligible = [r for r in rows if r["status"] == "Valid"]
+    grades = [float(r["values"]["copper"]) for r in eligible]
+    summary = dict(
+        n=len(grades),
+        median=median(grades) if grades else None,
+        count=0,
+        low=None,
+        high=None,
+    )
+    if len(grades) < 8:
+        return summary
+    q1, _, q3 = quantiles(grades, n=4, method="inclusive")
+    margin = 1.5 * (q3 - q1)
+    summary.update(low=q1 - margin, high=q3 + margin)
+    for r, g in zip(eligible, grades):
+        if g < summary["low"] or g > summary["high"]:
+            r["anomaly"] = "Low Cu" if g < summary["low"] else "High Cu"
+            summary["count"] += 1
+    return summary

@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from rules import parse, validate, FIELDS
+from rules import parse, validate, FIELDS, analyze
 
 ROOT = Path(__file__).parent
 URL = os.getenv("DATABASE_URL")
@@ -112,6 +112,7 @@ def read(key: str):
         d = fetch(q, key)
         d.pop("original")
         d["rows"] = validate(d["rows"])
+        d["stats"] = analyze(d["rows"])
         d["history"] = [
             json.loads(e[0])
             for e in q(

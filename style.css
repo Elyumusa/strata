@@ -426,3 +426,4 @@ form input {
 .site{position:absolute;top:12px;left:12px;z-index:3;background:#12232aee;color:white;padding:12px;border-radius:9px;font-size:12px}
 .site p{margin:6px 0}.site a{color:#9bd6ff}.site select{max-width:170px}
 .toggle[aria-pressed=true]{background:#d3edff;color:#123653}
+.summary{margin-bottom:16px}.summary button{margin-right:14px;color:var(--accent)}
