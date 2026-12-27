@@ -1,4 +1,4 @@
-import {cluster} from "./analysis"
+import {cluster,heatCells} from "./analysis"
 import {useState,useMemo,useEffect} from 'react'
 import type {Row} from './main'
 import {parseGeology,contains,rockColors,Unit,XY} from './geology'
@@ -21,13 +21,18 @@ export function Explore({rows,select,demo,readonly}:{rows:Row[],select:(r:Row)=>
  if(!coords.length)coords.push([left,top],[left+281,top+210])
  const xs=coords.map(p=>p[0]),ys=coords.map(p=>p[1])
  const x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(.02,Math.max(...xs)-x0),h=Math.max(.02,Math.max(...ys)-y0),scale=Math.max(w/1.65,h),size=scale/110
- const min=Math.min(...data.map(p=>p.v)),max=Math.max(...data.map(p=>p.v))
+ const [step,Step]=useState(15)
+ const heat=mode==="Heatmap"
+ const cells=useMemo(()=>heat?heatCells(data,step):[],[heat,data,step])
+ const values=heat?cells.map(c=>c.mean):data.map(p=>p.v)
+ const min=Math.min(...values),max=Math.max(...values)
  const color=(v:number)=>fill[Math.min(4,Math.floor(5*(v-min)/(max-min||1)))]
  const current=data.find(p=>p.r.id===picked)??data[0]
+ const activeCell=current&&cells.find(c=>current.pos[0]>=c.x&&current.pos[0]<c.x+step&&current.pos[1]>=c.y&&current.pos[1]<c.y+step)
  const rockColor=(n:string)=>rockColors[names.indexOf(n)%rockColors.length]
  return <div className="explore">
  <section className="tools">
- <select aria-label="Map mode" value={mode} onChange={e=>M(e.target.value)}>{["Grades","Clusters"].map(m=><option key={m}>{m}</option>)}</select><select aria-label="Element" value={element} onChange={e=>E(e.target.value)}>{Object.keys(elements).filter(k=>k in rows[0].values).map(k=><option value={k} key={k}>{elements[k]}</option>)}</select>
+ <select aria-label="Map mode" value={mode} onChange={e=>M(e.target.value)}>{["Grades","Clusters","Heatmap"].map(m=><option key={m}>{m}</option>)}</select><select aria-label="Element" value={element} onChange={e=>E(e.target.value)}>{Object.keys(elements).filter(k=>k in rows[0].values).map(k=><option value={k} key={k}>{elements[k]}</option>)}</select>
  <span>{data.length} valid measurements</span>
  <div className="spacer"/>
  {units.length>0&&<><label><input type="checkbox" checked={show} onChange={()=>S(!show)}/> {label}</label><select aria-label="Rock unit" value={rock} onChange={e=>R(e.target.value)}><option value="">All rocks</option>{names.map(n=><option key={n}>{n}</option>)}</select></>}
@@ -37,17 +42,20 @@ export function Explore({rows,select,demo,readonly}:{rows:Row[],select:(r:Row)=>
  <svg aria-label="Exploration map" viewBox={[x0-w*.09,y0-h*.09,w*1.18,h*1.18].join(" ")}>
  <image href="/relief.webp" x={left} y={top} width={281.25} height={project([0,-13.9234])[1]-top} preserveAspectRatio="none"/>
  {show&&units.map((u,i)=><path key={i} d={u.rings.map(r=>"M"+r.map(p=>project(p).join(",")).join("L")+"Z").join("")} fillRule="evenodd" fill={rockColor(u.name)} fillOpacity={rock&&rock!==u.name?0.04:.31} stroke={rockColor(u.name)} strokeWidth={size*.25} onClick={()=>R(rock===u.name?"":u.name)}><title>{u.name}</title></path>)}
- {data.map((p,i)=><circle key={p.r.id} cx={p.pos[0]} cy={p.pos[1]} r={size*(current===p?1.63:1)} stroke={current===p?"white":"#142124"} strokeWidth={size*.3} fill={mode==="Clusters"?groupColor(ids[i]):color(p.v)} onClick={()=>P(p.r.id)}><title>{p.r.values.sample_id} · {p.v} {elements[element]}</title></circle>)}
+ {heat&&cells.map(c=><rect key={c.first} x={c.x} y={c.y} width={step} height={step} fill={color(c.mean)} fillOpacity=".82" stroke={activeCell===c?"white":"#102530"} strokeWidth={size*.23} onClick={()=>P(data[c.first].r.id)}><title>{c.count} samples · Mean {+c.mean.toFixed(4)} {elements[element]}</title></rect>)}
+ {!heat&&data.map((p,i)=><circle key={p.r.id} cx={p.pos[0]} cy={p.pos[1]} r={size*(current===p?1.63:1)} stroke={current===p?"white":"#142124"} strokeWidth={size*.3} fill={mode==="Clusters"?groupColor(ids[i]):color(p.v)} onClick={()=>P(p.r.id)}><title>{p.r.values.sample_id} · {p.v} {elements[element]}</title></circle>)}
  </svg>
  </div>
  {mode==="Clusters"?<article className="scale"><b>{groups} clusters</b> · {ids.filter(i=>i===0).length} noise points (gray)
  <label>Radius <select aria-label="Cluster radius" value={km} onChange={e=>K(+e.target.value)}>{[1,2,5,8,12,20,30].map(n=><option value={n} key={n}>{n} km</option>)}</select></label>
  <label>Min points <select aria-label="Minimum points" value={minimum} onChange={e=>N(+e.target.value)}>{[3,4,5,8,10].map(n=><option key={n}>{n}</option>)}</select></label>
- <small>DBSCAN groups nearby measurements by location. Grade does not affect membership.</small></article>:<article className="scale">{data.length?<>{min}<div style={{background:"linear-gradient(90deg,"+fill.join(",")+")"}}/>{max} {elements[element]}</>:"No valid measurements for this selection."}</article>}
+ <small>DBSCAN groups nearby measurements by location. Grade does not affect membership.</small></article>:<article className="scale">{heat&&<><label>Grid <select aria-label="Grid size" value={step} onChange={e=>Step(+e.target.value)}>{[2,5,10,15,25].map(n=><option key={n} value={n}>{n/100}°</option>)}</select></label>
+ <b>{cells.length} occupied cells</b> · Mean grade</>}{data.length?<>{min}<div style={{background:"linear-gradient(90deg,"+fill.join(",")+")"}}/>{max} {elements[element]}</>:"No valid measurements for this selection."}</article>}
  </section>
  <section className="side"><h3>Sample inspector</h3>
  {current&&<article><select aria-label="Active sample" value={current.r.id} onChange={e=>P(+e.target.value)}>{data.map(p=><option key={p.r.id} value={p.r.id}>{p.r.values.sample_id}</option>)}</select>
  {mode==="Clusters"&&<p className="membership">{ids[data.indexOf(current)]?"Cluster "+ids[data.indexOf(current)]:"Noise point"} · {ids.filter(id=>id===ids[data.indexOf(current)]).length} samples</p>}
+ {activeCell&&<p className="cellInfo">Cell mean · {+activeCell.mean.toFixed(4)} {elements[element]}<br/>{activeCell.count} measured samples</p>}
  <p>{current.point[1]}°, {current.point[0]}°</p>
  {Object.entries(elements).filter(([k])=>k in current.r.values).map(([k,name])=><div className="measure" key={k}><span>{name}</span><b>{current.r.values[k].trim()||"—"}</b></div>)}
  <button onClick={()=>select(current.r)}>Inspect record</button></article>}

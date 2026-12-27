@@ -11,3 +11,6 @@ assert(contains(u,[.5,.5]))
 assert(!contains(u,[2,2]))
 assert.throws(()=>parseGeology({type:"FeatureCollection",features:[]}))
 console.log("Spatial algorithm checks passed")
+import {heatCells} from './analysis.ts'
+const cells=heatCells([{pos:[1,1],v:0},{pos:[2,2],v:6},{pos:[5,2],v:2}],5)
+assert.deepEqual(cells.map(c=>[c.mean,c.count]),[[3,2],[2,1]])

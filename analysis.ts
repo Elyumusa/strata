@@ -36,3 +36,14 @@ export function cluster(points:XY[],km:number,minPoints:number){
  }
  return ids
 }
+
+export function heatCells(data:{pos:XY,v:number}[],step:number){
+ const cells=new Map<string,{x:number,y:number,count:number,mean:number,first:number}>()
+ data.forEach(({pos:[x,y],v},first)=>{
+ const a=Math.floor(x/step)*step,b=Math.floor(y/step)*step,key=[a,b].join()
+ const cell=cells.get(key)??{x:a,y:b,count:0,mean:0,first}
+ cell.mean+=(v-cell.mean)/++cell.count
+ cells.set(key,cell)
+ })
+ return Array.from(cells.values())
+}

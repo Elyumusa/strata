@@ -28,3 +28,12 @@ with sync_playwright() as p:
     label("Cluster radius").select_option("1")
     assert page.locator(".scale b").inner_text()!=initial
     print("DBSCAN passed",initial)
+    label("Map mode").select_option("Heatmap")
+    page.locator(".cellInfo").wait_for()
+    count=page.locator(".atlas rect").count()
+    assert 0<count<103
+    label("Grid size").select_option("25")
+    assert page.locator(".atlas rect").count()<count
+    page.locator(".atlas rect").nth(2).click()
+    assert "Cell mean" in page.locator(".cellInfo").inner_text()
+    print("Grade heatmap passed",count)
