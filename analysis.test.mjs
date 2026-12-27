@@ -14,3 +14,10 @@ console.log("Spatial algorithm checks passed")
 import {heatCells} from './analysis.ts'
 const cells=heatCells([{pos:[1,1],v:0},{pos:[2,2],v:6},{pos:[5,2],v:2}],5)
 assert.deepEqual(cells.map(c=>[c.mean,c.count]),[[3,2],[2,1]])
+import {readHoles} from "./holes.ts"
+const csv="hole_id,latitude,longitude,from_m,to_m,lithology,copper_pct\n"
+const row="A,-13,28,10,20,Shale,\n"
+assert.throws(()=>readHoles(csv+row+row))
+assert.throws(()=>readHoles(csv+row+"A,-14,28,20,30,Rock,3"))
+assert.throws(()=>readHoles(csv+"A,-13,28,10,5,Rock,3"))
+assert.equal(readHoles(csv+row)[0].log[0].grade,null)

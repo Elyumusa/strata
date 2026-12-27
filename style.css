@@ -96,7 +96,7 @@ button:disabled {
 .primary:hover {
   filter: brightness(110%);
 }
-nav button:nth-of-type(-n + 3),
+nav button:nth-of-type(-n + 4),
 h3 button,
 h1 button,
 td button,
@@ -107,13 +107,13 @@ td button,
   padding: 0;
   color: var(--low);
 }
-nav button:nth-of-type(-n + 3) {
+nav button:nth-of-type(-n + 4) {
   height: 100%;
   border-radius: 0;
   padding: 0 14px;
   border-bottom: 2px solid transparent;
 }
-nav button.on:nth-of-type(-n + 3) {
+nav button.on:nth-of-type(-n + 4) {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -382,9 +382,9 @@ form input {
     padding: 12px 0;
     gap: 6px;
   }
-  nav button:nth-of-type(-n + 3) {
+  nav button:nth-of-type(-n + 4) {
     order: 5;
-    width: 32%;
+    width: 23%;
     height: 38px;
     padding: 0;
   }

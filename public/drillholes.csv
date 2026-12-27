@@ -1,0 +1,14 @@
+hole_id,latitude,longitude,from_m,to_m,lithology,copper_pct
+SYN-01,-12.71,28.08,0,16,Sandstone,0.12
+SYN-01,-12.71,28.08,16,45,Shale,0.63
+SYN-01,-12.71,28.08,45,72,Dolostone,2.58
+SYN-01,-12.71,28.08,72,90,Shale,1.07
+SYN-01,-12.71,28.08,94,120,Quartzite,
+SYN-02,-12.56,27.72,0,24,Quartzite,0.34
+SYN-02,-12.56,27.72,24,55,Shale,1.31
+SYN-02,-12.56,27.72,55,76,Dolostone,2.01
+SYN-02,-12.56,27.72,76,145,Granite,0.04
+SYN-03,-13.02,28.32,0,27,Sandstone,0.08
+SYN-03,-13.02,28.32,27,77,Dolostone,1.12
+SYN-03,-13.02,28.32,77,109,Shale,0.81
+SYN-03,-13.02,28.32,109,178,Granite,0.02

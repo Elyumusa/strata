@@ -13,3 +13,9 @@
 .rock{justify-content:start}
 .explore button[aria-pressed=true]{border-color:#f5a673;color:#f5a673}
 @media(max-width:1020px){.exploreLayout{grid-template-columns:1fr}nav{flex-wrap:wrap;height:auto;padding:10px 0}nav button:nth-of-type(-n+4){order:5;width:23%;font-size:12px;padding:6px 0}.tools{gap:6px}.tools .spacer{display:none}}
+.log svg{width:100%;display:block;margin:10px 0}
+.log text,.atlas text{fill:#ecedef;font-family:Inter,sans-serif}
+.log text{font-size:12px}
+.tools input[type=file]{max-width:185px}
+.collar{cursor:pointer}
+.log svg{height:auto;aspect-ratio:285 / 335}.explore .atlas svg{max-width:100%}.explore .tools{overflow-wrap:anywhere}.explore .tools input[type=checkbox]{width:16px;vertical-align:middle}
