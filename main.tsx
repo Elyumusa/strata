@@ -28,17 +28,25 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import "./style.css";
-import {deposits,source} from "./deposits";
+import { deposits, source, distance, ring, Site } from "./deposits";
 type Values = Record<string, string>;
 type Row = {
   id: number;
   values: Values;
-  issues: string[]; anomaly?:string;
+  issues: string[];
+  anomaly?: string;
   suggest: Values;
   status: string;
   point: [number, number] | null;
 };
-type Data = { stats:{n:number;median:number|null;low:number|null;high:number|null;count:number};
+type Data = {
+  stats: {
+    n: number;
+    median: number | null;
+    low: number | null;
+    high: number | null;
+    count: number;
+  };
   name: string;
   revision: number;
   created: string;
@@ -61,10 +69,21 @@ const statuses = Object.keys(colors);
 function dot(s: string) {
   return <i style={{ background: colors[s] }} />;
 }
-function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
+function Terrain({
+  rows,
+  select,
+  focus,
+  radius,
+}: {
+  focus: Site;
+  radius: number;
+  rows: Row[];
+  select: (r: Row) => void;
+}) {
   const el = useRef<HTMLDivElement>(null),
     reset = useRef(() => {});
-  const [show,S]=state(false),[site,B]=state(deposits[0]);
+  const [show, S] = state(false),
+    [site, B] = state(deposits[0]);
   const points = rows.filter((r) => r.point);
   useEffect(() => {
     if (!document.createElement("canvas").getContext("webgl2")) {
@@ -108,17 +127,47 @@ function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
       else map.jumpTo({ center: [28.2, -12.8], zoom: 8 });
     };
     reset.current();
-    if(show){
-      const area=new LngLatBounds();
-      for(const d of deposits){
-        area.extend([d.x,d.y])
-        const marker=document.createElement("button")
-        marker.className="deposit"
-        marker.title=d.name
-        marker.onclick=()=>B(d)
-        new Marker({element:marker}).setLngLat([d.x,d.y]).addTo(map)
+    if (radius) {
+      const circle = ring(focus, radius);
+      const area = new LngLatBounds();
+      circle.forEach(([x, y]) => area.extend([x, y]));
+      map.fitBounds(area, { padding: 35, duration: 0 });
+      map.on("load", () => {
+        map.addSource("area", {
+          type: "geojson",
+          data: {
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: circle },
+          },
+        });
+        map.addLayer({
+          id: "ring",
+          source: "area",
+          type: "line",
+          paint: {
+            "line-color": "#91d6ff",
+            "line-width": 2,
+            "line-dasharray": [3, 2],
+          },
+        });
+      });
+      if (!show)
+        new Marker({ color: "#86d1ff", scale: 0.65 })
+          .setLngLat([focus.x, focus.y])
+          .addTo(map);
+    }
+    if (show) {
+      const area = new LngLatBounds();
+      for (const d of deposits) {
+        area.extend([d.x, d.y]);
+        const marker = document.createElement("button");
+        marker.className = "deposit";
+        marker.title = d.name;
+        marker.onclick = () => B(d);
+        new Marker({ element: marker }).setLngLat([d.x, d.y]).addTo(map);
       }
-      map.fitBounds(area,{padding:48,duration:0})
+      if (!radius) map.fitBounds(area, { padding: 48, duration: 0 });
     }
     for (const [name, x, y] of [
       ["Chingola", 27.86, -12.53],
@@ -167,7 +216,7 @@ function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
         );
       });
       map.on("click", "points", (e) =>
-        select(rows[e.features![0].properties.idx]),
+        select(rows.find((r) => r.id === e.features![0].properties.idx)!),
       );
       map.on(
         "mouseenter",
@@ -179,13 +228,15 @@ function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
     return () => {
       map.remove();
     };
-  }, [rows,show]);
+  }, [rows.map((r) => r.id).join(","), show, focus, radius]);
   return (
     <section>
       <h3>
         <MapPin />
         Sample map
-        <button aria-pressed={show} className="toggle" onClick={()=>S(!show)}>◆ USGS · {deposits.length}</button>
+        <button aria-pressed={show} className="toggle" onClick={() => S(!show)}>
+          ◆ USGS · {deposits.length}
+        </button>
         <small>
           {points.length} of {rows.length} mapped
         </small>
@@ -203,12 +254,32 @@ function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
             </span>
           ))}
         </div>
-        {show && <div className="site">
-        <select aria-label="USGS deposit" value={site.id} onChange={e=>B(deposits.find(d=>d.id===e.target.value)!)}>
-        {deposits.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select>
-        <p>Deposit #{site.id} · {site.grade}% Cu pre-mining</p>
-        <p>{site.y}°, {site.x}° · Reference only</p>
-        <a href={source} target="_blank" rel="noreferrer">USGS · Table A1 ↗</a></div>}
+        {show && (
+          <div className="site">
+            <select
+              aria-label="USGS deposit"
+              value={site.id}
+              onChange={(e) =>
+                B(deposits.find((d) => d.id === e.target.value)!)
+              }
+            >
+              {deposits.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <p>
+              Deposit #{site.id} · {site.grade}% Cu pre-mining
+            </p>
+            <p>
+              {site.y}°, {site.x}° · Reference only
+            </p>
+            <a href={source} target="_blank" rel="noreferrer">
+              USGS · Table A1 ↗
+            </a>
+          </div>
+        )}
         <span className="credit">Copperbelt relief · Mapzen / SRTM</span>
       </div>
     </section>
@@ -229,6 +300,8 @@ function App() {
     [data, D] = state<Data>(),
     [tab, T] = state(0),
     [filter, F] = state("All"),
+    [focus, Focus] = state(deposits.find((d) => d.id === "92")!),
+    [radius, Radius] = state(0),
     [query, Q] = state(""),
     [modal, M] = state(""),
     [chosen, C] = state<Row>(),
@@ -243,6 +316,7 @@ function App() {
   }
   function go(t: number, f = "All") {
     T(t);
+    Radius(0);
     F(f);
     Q("");
     P(0);
@@ -274,14 +348,20 @@ function App() {
     .sort((a, b) => a.status.localeCompare(b.status));
   const filtered = rows.filter(
     (r) =>
+      (!radius || distance(r.point, focus) <= radius) &&
       (filter === "All" ||
-        filter === r.status || (filter==="Outliers" && r.anomaly) ||
+        filter === r.status ||
+        (filter === "Outliers" && r.anomaly) ||
         (filter === "Flagged" && r.status !== "Valid")) &&
       [r.values.sample_id, ...r.issues]
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  if (radius)
+    filtered.sort(
+      (a, b) => distance(a.point, focus) - distance(b.point, focus),
+    );
   function edit(r: Row) {
     C(r);
     V({ ...r.values });
@@ -331,7 +411,7 @@ function App() {
             P(0);
           }}
         >
-          {["All", "Flagged", ...statuses,"Outliers"].map((s) => (
+          {["All", "Flagged", ...statuses, "Outliers"].map((s) => (
             <option value={s} key={s}>
               {s === "All" ? "All statuses" : s}
             </option>
@@ -346,6 +426,7 @@ function App() {
                 "Sample ID",
                 "Latitude",
                 "Longitude",
+                ...(radius ? ["Distance"] : []),
                 "Copper",
                 "Status",
                 "Finding",
@@ -361,6 +442,7 @@ function App() {
                 <td>{r.values.sample_id || "—"}</td>
                 <td>{r.values.latitude}</td>
                 <td>{r.values.longitude}</td>
+                {!!radius && <td>{distance(r.point, focus).toFixed(2)} km</td>}
                 <td>
                   {r.values.copper
                     ? r.values.copper + " " + r.values.unit
@@ -370,7 +452,9 @@ function App() {
                   {dot(r.status)}
                   {r.status}
                 </td>
-                <td>{[...r.issues,r.anomaly].filter(Boolean).join(" · ") || "—"}</td>
+                <td>
+                  {[...r.issues, r.anomaly].filter(Boolean).join(" · ") || "—"}
+                </td>
                 <td>
                   <button aria-label={"Inspect record " + (r.id + 1)}>
                     <ChevronRight />
@@ -446,13 +530,58 @@ function App() {
             </h1>
           </div>
         </div>
+        {tab !== 2 && (
+          <section className="geo">
+            <MapPin /> Within
+            <select
+              aria-label="Radius"
+              value={radius}
+              onChange={(e) => {
+                Radius(+e.target.value);
+                P(0);
+              }}
+            >
+              {[0, 5, 10, 25, 50, 100].map((k) => (
+                <option key={k} value={k}>
+                  {k ? k + " km" : "All distances"}
+                </option>
+              ))}
+            </select>{" "}
+            of
+            <select
+              aria-label="Reference location"
+              value={focus.id}
+              onChange={(e) => {
+                Focus(deposits.find((d) => d.id === e.target.value)!);
+                if (!radius) Radius(25);
+                P(0);
+              }}
+            >
+              {deposits.map((d) => (
+                <option value={d.id} key={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <b>
+              {filtered.length} / {rows.length} samples
+            </b>
+            <button onClick={() => go(tab)}>Clear filters</button>
+          </section>
+        )}
         {!tab && (
           <div className="grid">
-            <Terrain rows={rows} select={edit} />
+            <Terrain
+              key={key + ":" + data.revision}
+              focus={focus}
+              radius={radius}
+              rows={filtered}
+              select={edit}
+            />
             <section>
               <h3>
                 <Activity />
-                Data quality
+                Survey quality
               </h3>
               <div className="quality">
                 <div>
@@ -502,7 +631,27 @@ function App() {
             </section>
           </div>
         )}
-        {tab!==2 && <section className="summary"><article><button onClick={()=>go(1,"Outliers")}>{data.stats.count} outliers</button> <b>Median Cu {data.stats.median?.toFixed(3)??"—"}%</b> · {data.stats.n} valid samples · {data.stats.low===null?"Need 8 valid grades for screening":<>1.5 × IQR limits {data.stats.low.toFixed(3)} to {data.stats.high?.toFixed(3)}% Cu</>} · Advisory only</article></section>}
+        {tab !== 2 && (
+          <section className="summary">
+            <article>
+              <button onClick={() => go(1, "Outliers")}>
+                {data.stats.count}{" "}
+                {data.stats.count === 1 ? "outlier" : "outliers"}
+              </button>{" "}
+              <b>Survey median Cu {data.stats.median?.toFixed(3) ?? "—"}%</b> ·{" "}
+              {data.stats.n} valid samples ·{" "}
+              {data.stats.low === null ? (
+                "Need 8 valid grades for screening"
+              ) : (
+                <>
+                  1.5 × IQR limits {data.stats.low.toFixed(3)} to{" "}
+                  {data.stats.high?.toFixed(3)}% Cu
+                </>
+              )}{" "}
+              · Advisory only
+            </article>
+          </section>
+        )}
         {tab !== 2 ? (
           table
         ) : (
@@ -598,7 +747,7 @@ function App() {
                     className="option"
                     href={"/api/surveys/" + key + "/csv/valid"}
                   >
-                    Validated CSV · {counts[0]} samples
+                    Validated CSV · Full survey · {counts[0]} samples
                   </a>
                   <p>
                     Excludes {flagged.length} unresolved samples. Includes saved
@@ -620,7 +769,10 @@ function App() {
                   }}
                 >
                   <b>Record {chosen.id + 1}</b>
-                  <p>{chosen.anomaly && <b> · {chosen.anomaly} outlier</b>}{chosen.issues.join(" · ") || "Passed validation"}</p>
+                  <p>
+                    {chosen.anomaly && <b> · {chosen.anomaly} outlier</b>}
+                    {chosen.issues.join(" · ") || "Passed validation"}
+                  </p>
                   {Object.keys(chosen.suggest).length > 0 && (
                     <button
                       type="button"
