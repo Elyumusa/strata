@@ -28,6 +28,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import "./style.css";
+import {deposits,source} from "./deposits";
 type Values = Record<string, string>;
 type Row = {
   id: number;
@@ -63,6 +64,7 @@ function dot(s: string) {
 function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
   const el = useRef<HTMLDivElement>(null),
     reset = useRef(() => {});
+  const [show,S]=state(false),[site,B]=state(deposits[0]);
   const points = rows.filter((r) => r.point);
   useEffect(() => {
     if (!document.createElement("canvas").getContext("webgl2")) {
@@ -106,6 +108,18 @@ function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
       else map.jumpTo({ center: [28.2, -12.8], zoom: 8 });
     };
     reset.current();
+    if(show){
+      const area=new LngLatBounds();
+      for(const d of deposits){
+        area.extend([d.x,d.y])
+        const marker=document.createElement("button")
+        marker.className="deposit"
+        marker.title=d.name
+        marker.onclick=()=>B(d)
+        new Marker({element:marker}).setLngLat([d.x,d.y]).addTo(map)
+      }
+      map.fitBounds(area,{padding:48,duration:0})
+    }
     for (const [name, x, y] of [
       ["Chingola", 27.86, -12.53],
       ["Kitwe", 28.21, -12.82],
@@ -165,12 +179,13 @@ function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
     return () => {
       map.remove();
     };
-  }, [rows]);
+  }, [rows,show]);
   return (
     <section>
       <h3>
         <MapPin />
-        Sample map{" "}
+        Sample map
+        <button aria-pressed={show} className="toggle" onClick={()=>S(!show)}>◆ USGS · {deposits.length}</button>
         <small>
           {points.length} of {rows.length} mapped
         </small>
@@ -188,6 +203,12 @@ function Terrain({ rows, select }: { rows: Row[]; select: (r: Row) => void }) {
             </span>
           ))}
         </div>
+        {show && <div className="site">
+        <select aria-label="USGS deposit" value={site.id} onChange={e=>B(deposits.find(d=>d.id===e.target.value)!)}>
+        {deposits.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select>
+        <p>Deposit #{site.id} · {site.grade}% Cu pre-mining</p>
+        <p>{site.y}°, {site.x}° · Reference only</p>
+        <a href={source} target="_blank" rel="noreferrer">USGS · Table A1 ↗</a></div>}
         <span className="credit">Copperbelt relief · Mapzen / SRTM</span>
       </div>
     </section>
