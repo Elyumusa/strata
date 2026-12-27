@@ -95,10 +95,22 @@ Compose runs PostgreSQL 16 and PostGIS 3.4 with local development credentials an
 
 ## Input and validation
 
-UTF-8 comma-separated text, header required, up to 2 MB and 5,000 records. Five required columns in any order and up to three optional columns, up to 80 characters per field.
+UTF-8 comma-separated text with the header in the first row, up to 2 MB, 5,000 records and 100 columns. A file with these five headers imports at once, in any column order.
 
     sample_id,latitude,longitude,copper,unit
     TEST-001,-12.81,28.22,18000,ppm
+
+### Match other headers
+
+For any other headers, Strata suggests matches and you confirm them before import. A lab file needs only a sample ID and copper.
+
+- **Units in headers.** `Cu_ppm`, `Cu %`, `Cu (mg/kg)` and similar set the copper unit. Without a stated unit, you choose one. A choice that contradicts the header is refused, and so is ppb.
+- **No guessing.** Two possible copper columns, or a different measurement such as `Cu_AS_pct` (acid-soluble copper), are left for you to match.
+- **Coordinates are optional.** Without them, samples are checked but not mapped. Eastings and northings in metres are not supported.
+- **Extra columns are kept.** `HOLE_ID`, `FROM`, comments and other elements stay with each sample and appear in the validated export. Strata does not check them. An extra column whose name repeats another gets a number, such as `Cu_ppm (2)`. Extra fields hold up to 1,000 characters and other fields up to 80.
+- **History** records which header became which field.
+
+### Checks
 
 Use WGS84 decimal degrees. IDs start with a letter or digit and allow ASCII letters, digits, dots, dashes and underscores. Duplicate checks ignore case and surrounding spaces. Invalid IDs, duplicates, impossible coordinates, invalid units and physically impossible grades block validation. Valid coordinates outside the broad regional box (21–34° E, 8–19° S) trigger review. This is a heuristic, not a boundary check. Check suspected swaps against field records. Missing grades require review.
 
@@ -108,7 +120,7 @@ Use WGS84 decimal degrees. IDs start with a letter or digit and allow ASCII lett
 
 High grades within the physical range remain eligible. A pass cannot establish scientific accuracy.
 
-The validated export includes passing and accepted rows, strips surrounding spaces and uses standard column order. Original downloads are unmodified. Treat external CSVs as untrusted when opening in spreadsheet software.
+The validated export includes passing and accepted rows, strips surrounding spaces and uses standard column names, followed by any extra columns. Original downloads are unmodified. Treat external CSVs as untrusted when opening in spreadsheet software.
 
 ## Run the tests
 
@@ -129,9 +141,10 @@ python smoke.py
 python check_ui.py
 python explore_ui.py
 python review_ui.py
+python mapping_ui.py
 ```
 
-For a PostGIS run, replace the SQLite server with the Compose stack above, then run `python verify_pg.py` and all four browser checks. Use `CHROME` to choose a compatible local Chromium executable.
+For a PostGIS run, replace the SQLite server with the Compose stack above, then run `python verify_pg.py` and all five browser checks. Use `CHROME` to choose a compatible local Chromium executable.
 
 [Local results](docs/verification.md) for v0.3 include 23 passing tests, two dependency warnings and browser checks against both databases. [GitHub Actions](https://github.com/Elyumusa/strata/actions/workflows/check.yml) runs the checks on pushes and pull requests.
 
@@ -159,7 +172,7 @@ Run `python benchmark.py` against a **disposable** server. The default run creat
 - Single-user local prototype. The writable server lacks authentication, tenant isolation, backup automation and undo. Keep it on localhost and use non-confidential data.
 - The region check uses a rectangle. Distance to a deposit cannot establish mineralization. The relief image has limited coverage.
 - Outliers are advisory. The survey needs at least eight grades for screening. Filters change the map and table while quality metrics and exports cover the whole survey.
-- Excel files are unsupported. Drillhole logs use measured depth and do not reconstruct 3D trajectories. Audit history is an application log with no independent tamper protection.
+- Excel files are unsupported, and so are report lines above the header. Standards, blanks and duplicates are not recognised, so laboratory quality control is not checked. Drillhole logs use measured depth and do not reconstruct 3D trajectories. Audit history is an application log with no independent tamper protection.
 
 ## Versions and deployment
 

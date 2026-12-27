@@ -29,6 +29,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import "./style.css";
+import { MatchColumns, Mapping, Preview } from "./MatchColumns";
 import { deposits, source, distance, ring, Site } from "./deposits";
 type Values = Record<string, string>;
 export type Row = {
@@ -59,7 +60,11 @@ type Data = {
   rows: Row[];
   history: {
     at: string;
-    id: number;
+    // Null for the import event, which has a mapping instead of values.
+    id: number | null;
+    mapping?: Values;
+    unit?: string | null;
+    kept?: string[];
     before: Values;
     after: Values;
     reason: string;
@@ -383,14 +388,14 @@ function Terrain({
   );
 }
 const demoOnly = import.meta.env.VITE_DEMO === "1";
-async function api(path: string, options?: RequestInit) {
+async function api(path: string, options?: RequestInit, root = "/api/surveys") {
   if (demoOnly) {
     if (options) throw Error("Read-only demo");
     return path
       ? fetch("/survey.json").then((r) => r.json())
       : [{ id: "demo", name: "Copperbelt survey" }];
   }
-  const res = await fetch("/api/surveys" + path, options);
+  const res = await fetch(root + path, options);
   const body = await res.json();
   if (!res.ok)
     throw Error(
@@ -413,6 +418,7 @@ function App() {
     [reason, R] = state(""),
     [error, E] = state(""),
     [page, P] = state(0);
+  const [matching, Matching] = state<{ file: File; preview: Preview }>();
   const request = useRef(0);
   function close() {
     M("");
@@ -449,7 +455,11 @@ function App() {
   const extra = ["cobalt_ppm", "zinc_ppm", "nickel_ppm"].filter(
     (k) => k in rows[0].values,
   );
-  const fields = [...requiredFields, ...extra];
+  const located = "latitude" in rows[0].values;
+  const fields = [...requiredFields, ...extra].filter(
+    (f) => f in rows[0].values,
+  );
+  const kept = Object.keys(rows[0].values).filter((k) => !fields.includes(k));
   const counts = statuses.map((s) => rows.filter((r) => r.status === s).length);
   const flagged = rows
     .filter(unresolved)
@@ -475,6 +485,25 @@ function App() {
     V({ ...r.values });
     R("");
     M(demoOnly ? "Inspect sample" : "Edit sample");
+  }
+  async function send(file: File, mapping?: Mapping) {
+    const body = new FormData();
+    body.append("file", file);
+    if (mapping) body.append("mapping", JSON.stringify(mapping));
+    await load(await api("", { method: "POST", body }));
+  }
+  async function choose(file: File) {
+    E("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const preview = await api("", { method: "POST", body }, "/api/columns");
+      if (preview.ready) return await send(file);
+      Matching({ file, preview });
+      M("Match columns");
+    } catch (e) {
+      E(String(e));
+    }
   }
   async function save(accept = false) {
     try {
@@ -533,8 +562,7 @@ function App() {
             <tr>
               {[
                 "Sample ID",
-                "Latitude",
-                "Longitude",
+                ...(located ? ["Latitude", "Longitude"] : []),
                 ...(radius ? ["Distance"] : []),
                 "Copper",
                 ...extra.map((k) => k.replace("_", " ")),
@@ -550,8 +578,8 @@ function App() {
             {filtered.slice(page * 10, page * 10 + 10).map((r) => (
               <tr key={r.id} onClick={() => edit(r)}>
                 <td>{r.values.sample_id || "—"}</td>
-                <td>{r.values.latitude}</td>
-                <td>{r.values.longitude}</td>
+                {located && <td>{r.values.latitude}</td>}
+                {located && <td>{r.values.longitude}</td>}
                 {!!radius && <td>{distance(r.point, focus).toFixed(2)} km</td>}
                 <td>
                   {r.values.copper
@@ -742,7 +770,7 @@ function App() {
               {!flagged.length && (
                 <footer>
                   <CheckCircle2 />
-                  All samples passed validation
+                  No samples need review
                 </footer>
               )}
             </section>
@@ -793,27 +821,43 @@ function App() {
               <History />
               Change history
             </h3>
-            {history.map((h, i) => (
-              <article key={i}>
-                <b>
-                  {h.after.sample_id} · Record {h.id + 1}
-                </b>{" "}
-                — {h.reason}
-                {h.accepted && (
-                  <p>Accepted as recorded · {h.accepted.join(" · ")}</p>
-                )}
-                <p>
-                  {fields
-                    .filter((f) => h.before[f] !== h.after[f])
-                    .map(
-                      (f) =>
-                        f + " " + (h.before[f] || "—") + " → " + h.after[f],
-                    )
-                    .join(" · ")}
-                </p>
-                {new Date(h.at).toLocaleString()}
-              </article>
-            ))}
+            {history.map((h, i) =>
+              h.mapping ? (
+                <article key={i}>
+                  <b>Columns matched at import</b>
+                  <p>
+                    {Object.entries(h.mapping)
+                      .map(([k, v]) => v + " → " + k.replace("_", " "))
+                      .join(" · ")}
+                    {h.unit && " · All copper values in " + h.unit}
+                  </p>
+                  {!!h.kept?.length && (
+                    <p>Kept unchecked · {h.kept.join(" · ")}</p>
+                  )}
+                  {new Date(h.at).toLocaleString()}
+                </article>
+              ) : (
+                <article key={i}>
+                  <b>
+                    {h.after.sample_id} · Record {h.id! + 1}
+                  </b>{" "}
+                  — {h.reason}
+                  {h.accepted && (
+                    <p>Accepted as recorded · {h.accepted.join(" · ")}</p>
+                  )}
+                  <p>
+                    {fields
+                      .filter((f) => h.before[f] !== h.after[f])
+                      .map(
+                        (f) =>
+                          f + " " + (h.before[f] || "—") + " → " + h.after[f],
+                      )
+                      .join(" · ")}
+                  </p>
+                  {new Date(h.at).toLocaleString()}
+                </article>
+              ),
+            )}
             <article>
               Imported {rows.length} samples ·{" "}
               {new Date(data.created).toLocaleString()}
@@ -854,7 +898,11 @@ function App() {
                     UTF-8 CSV · Up to 5,000 samples and 2 MB. Use decimal
                     degrees and % or ppm.
                   </p>
-                  <p>{requiredFields.join(", ")}</p>
+                  <p>
+                    Files with these headers import at once ·{" "}
+                    {requiredFields.join(", ")}. For other headers, you match
+                    the columns first.
+                  </p>
                   <p>
                     Optional columns · cobalt_ppm, zinc_ppm, nickel_ppm. Leave
                     unmeasured values blank. Write results below detection as
@@ -863,24 +911,31 @@ function App() {
                   <a href="/api/surveys/demo/csv/original">
                     Download synthetic example
                   </a>
-                  <p>Choose a file to import immediately.</p>
+                  <p>Extra columns are kept and exported unchanged.</p>
                   <input
                     type="file"
                     accept=".csv"
-                    onChange={async (e) => {
+                    onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) {
-                        const body = new FormData();
-                        body.append("file", f);
-                        try {
-                          await load(await api("", { method: "POST", body }));
-                        } catch (err) {
-                          E(String(err));
-                        }
-                      }
+                      e.target.value = "";
+                      if (f) choose(f);
                     }}
                   />
                 </>
+              )}
+              {modal === "Match columns" && matching && (
+                <MatchColumns
+                  file={matching.file.name}
+                  preview={matching.preview}
+                  submit={async (m) => {
+                    E("");
+                    try {
+                      await send(matching.file, m);
+                    } catch (e) {
+                      E(String(e));
+                    }
+                  }}
+                />
               )}
               {modal === "Export CSV" && (
                 <>
@@ -944,6 +999,16 @@ function App() {
                         />
                       </label>
                     ))}
+                    {kept.length > 0 && (
+                      <details>
+                        <summary>Other columns ({kept.length})</summary>
+                        {kept.map((k) => (
+                          <p key={k}>
+                            {k} · {chosen.values[k] || "—"}
+                          </p>
+                        ))}
+                      </details>
+                    )}
                     {!demoOnly && (
                       <>
                         <label>

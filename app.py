@@ -4,10 +4,11 @@ import os, sqlite3, json, csv, io, uuid, base64, re
 from contextlib import contextmanager, asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, Response, UploadFile
+from fastapi import FastAPI, Form, HTTPException, Response, UploadFile
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from rules import parse, validate, columns, analyze, apply_acceptances, EXPORTED
+from mapping import parse, preview, describe
+from rules import text_limit, validate, columns, analyze, apply_acceptances, EXPORTED
 
 ROOT = Path(__file__).parent
 URL = os.getenv("DATABASE_URL")
@@ -34,9 +35,9 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def create(q, key, name, raw):
+def create(q, key, name, raw, mapping=None):
     try:
-        rows = parse(raw)
+        rows = parse(raw, mapping)
     except (ValueError, csv.Error) as ex:
         raise HTTPException(422, str(ex))
     q(
@@ -48,6 +49,9 @@ def create(q, key, name, raw):
         json.dumps(rows),
         0,
     )
+    if mapping:
+        event = dict(at=now(), id=None, **describe(raw, mapping))
+        q("INSERT INTO edits VALUES(?,?,?)", key, 0, json.dumps(event))
 
 
 @asynccontextmanager
@@ -79,14 +83,33 @@ def surveys():
         ]
 
 
-@app.post("/api/surveys")
-def upload(file: UploadFile):
+def receive(file):
     raw = file.file.read(2000001)
     if len(raw) > 2000000:
         raise HTTPException(413, "2 MB maximum")
+    return raw
+
+
+@app.post("/api/columns")
+def inspect_columns(file: UploadFile):
+    try:
+        return preview(receive(file))
+    except (ValueError, csv.Error) as ex:
+        raise HTTPException(422, str(ex))
+
+
+@app.post("/api/surveys")
+def upload(file: UploadFile, mapping: str | None = Form(None, max_length=5000)):
+    raw = receive(file)
+    if mapping is not None:
+        try:
+            mapping = json.loads(mapping)
+        except ValueError:
+            mapping = {}
+        mapping = mapping or {"columns": None}
     key = uuid.uuid4().hex
     with db() as q:
-        create(q, key, (file.filename or "Survey")[:100], raw)
+        create(q, key, (file.filename or "Survey")[:100], raw, mapping)
     return key
 
 
@@ -158,14 +181,16 @@ def correct(key: str, idx: int, edit: Edit):
             raise HTTPException(404, "Sample not found")
         if (
             set(edit.values) != set(rows[idx])
-            or any(len(v) > 80 or "\x00" in v for v in edit.values.values())
+            or any(
+                len(v) > text_limit(k) or "\x00" in v for k, v in edit.values.items()
+            )
             or not edit.reason.strip()
         ):
             raise HTTPException(422, "Check fields and provide a reason.")
         if d["revision"] != edit.revision:
             raise HTTPException(409, "Dataset changed. Refresh and retry.")
         old = rows[idx]
-        rows[idx] = edit.values
+        rows[idx] = {k: edit.values[k] for k in old}
         if old == edit.values or validate(rows)[idx]["status"] == "Error":
             raise HTTPException(
                 422,

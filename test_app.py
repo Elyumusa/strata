@@ -1,7 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 import app
-from rules import validate, parse
+from mapping import parse
+from rules import validate
 
 row = dict(sample_id="A", latitude="-13", longitude="28", copper="1", unit="%")
 

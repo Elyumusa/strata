@@ -41,3 +41,9 @@ A ppm result is correct data, so it passes. `measure` in `rules.py` returns a se
 ## Derive acceptance from history
 
 An acceptance is an event in the edit log that lists the warnings the person saw. No separate flag is stored. The status is recomputed each time from the row's latest event. An edit cancels it, and a new warning is not covered by an old acceptance. Errors always win. Existing databases need no migration.
+
+## Suggest column matches and let a person confirm
+
+A wrong match can turn 1.8% into 1.8 ppm without any visible error. `mapping.py` therefore suggests a match only when one header fits, and imports without asking only when every name is already standard. Unknown words in a header block a suggestion because they can change the meaning, as in acid-soluble copper. The unit in a header overrules a conflicting choice.
+
+Matches use column positions because lab files can repeat a header. The match is saved as revision 0 in the edit log, so provenance starts at import and needs no new table. Extra columns travel with each sample unchecked. This makes every correction rewrite a larger snapshot. A file with 60 columns and 5,000 rows took about 0.4 seconds to read in a local test.

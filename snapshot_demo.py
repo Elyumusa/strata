@@ -2,7 +2,8 @@
 
 from pathlib import Path
 import json, csv
-from rules import validate, parse, analyze, columns, EXPORTED
+from mapping import parse
+from rules import validate, analyze, columns, EXPORTED
 
 dest = Path("dist")
 raw = Path("demo.csv").read_bytes()
