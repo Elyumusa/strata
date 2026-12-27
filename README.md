@@ -1,26 +1,67 @@
-# Strata 0.2
+# Strata
 
-A local workbench for checking copper assay CSVs before analysis. The first screen uses 120 invented samples in Zambia’s Copperbelt. No sample represents a real assay or resource estimate. This independent prototype has no affiliation with KoBold.
+**Check copper assay data before it enters an exploration workflow.** Strata maps samples, flags inconsistent records and keeps a history of corrections. The original CSV stays available for comparison.
 
-## Start with Python 3.12
+[Open the live demo](https://strata-copperbelt.edgytoffee17.chatgpt.site/) · [Watch the 90-second walkthrough](https://strata-copperbelt.edgytoffee17.chatgpt.site/watch.html) · [Test results](docs/verification.md) · [Benchmarks](BENCHMARK.md)
 
-The release ZIP includes the compiled interface in dist. From the extracted strata folder run
+## Try it in a minute
 
-    python -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
-    python -m uvicorn app:app --port 8765
+1. Open the read-only demo. The survey contains 120 **synthetic** samples. Of these, 103 pass, 13 need review and four contain errors.
+2. Toggle **◆ USGS** to inspect 34 historical deposits. Select Mindola–Nkana N–S to see the pre-mining deposit grade. These reference points stay separate from survey grades.
+3. Set **Radius** to **25 km** around Mindola–Nkana. The map and table show 29 nearby samples, ordered by distance in the table. Clear filters to restore all 120.
+4. Open **Samples**, search for **CB-1001** and inspect its 18,000 ppm result. In the writable local app, apply the suggested conversion to 1.8%, enter a reason and save. **History** shows the change. The validated export now contains 104 rows.
 
-On Windows PowerShell use .venv\Scripts\Activate.ps1 for activation. On macOS or Linux use python3 if necessary. Visit http://127.0.0.1:8765 and /docs for the API. Local state persists in strata.db. Use STRATA_DB to select another database file. A Git checkout needs the frontend build below before serving.
+The [captioned video](docs/walkthrough.mp4) shows the writable workflow. A [text transcript](https://strata-copperbelt.edgytoffee17.chatgpt.site/watch.html) is available below the player.
 
-Alternatively, with Docker Compose, run `docker compose up --build` and visit the same address. This configuration provisions a PostGIS-enabled PostgreSQL server and persistent volume. Its credentials are local development defaults. The server initializes a GiST index over the reference deposits and uses PostGIS for the nearby API.
+## Architecture
 
-## Two-minute walkthrough
+```mermaid
+flowchart TD
+    File["Assay CSV"] -->|Upload| UI["Local React and TypeScript app"]
+    UI -->|HTTP| API["FastAPI"]
+    API --> Rules["Validation and IQR screening"]
+    API -->|Original, snapshot and history| Store{"Storage"}
+    Store --> SQLite["SQLite"]
+    Store --> PG["PostgreSQL and PostGIS"]
+    API --> Export["Original or validated CSV"]
+    Ref["USGS reference data"] --> Map["MapLibre or 2D map"]
+    Ref -->|Indexed deposits| PG
+    UI --> Map
+    Demo["Read-only static demo"] --> Map
+    Fixtures["Synthetic survey snapshot"] --> Demo
+```
 
-1. Check the overview. The initial dataset has 103 valid samples, 13 for review and four errors. Zoom the terrain map and select a point to inspect the record.
-2. Open CB-1001 in Samples. Apply the proposed conversion from 18,000 ppm to 1.8%. Read the new values and enter a reason before saving.
-3. Check History for the before and after values. Export the 104 passing records. Download the original separately to verify its unchanged contents.
-4. Import demo.csv as a fresh dataset to repeat. Switch between imports using the title dropdown. Each import has independent history.
+The browser handles interactive filtering. The server owns validation, version checks and writes. The static site loads a fixed snapshot and has no connection to the writable database. Read the [engineering decisions](docs/decisions.md) for trade-offs and failure modes.
+
+## Installation
+
+Use Git, Python 3.12 and Node.js 24 with npm. Run these commands in a POSIX shell.
+
+```sh
+git clone https://github.com/Elyumusa/strata.git
+cd strata
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+npm ci
+npm run build
+python -m uvicorn app:app --host 127.0.0.1 --port 8765
+```
+
+Open [Strata](http://127.0.0.1:8765/) or [API docs](http://127.0.0.1:8765/docs). The health endpoint at [/api/health](http://127.0.0.1:8765/api/health) reports the storage engine and 34 deposits. SQLite persists local changes in `strata.db`. Set `STRATA_DB` before starting to use another file.
+
+On Windows PowerShell, create the environment with `py -3.12 -m venv .venv` and activate it with `.venv\Scripts\Activate.ps1`.
+
+### PostgreSQL and PostGIS
+
+Stop any other server on port 8765. With Docker Compose installed, run the following in the repository root.
+
+```sh
+docker compose up --build -d --wait
+curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:8765/api/health
+```
+
+Compose runs PostgreSQL 16 and PostGIS 3.4 with local development credentials and a persistent volume. Stop with `docker compose down`. For an existing development database, set `DATABASE_URL` before starting FastAPI. Startup requires PostGIS and permission to initialize the extension, tables and GiST index.
 
 ## Input and validation
 
@@ -33,40 +74,65 @@ Use WGS84 decimal degrees. IDs start with a letter or digit and allow ASCII lett
 
 The validated export includes only passing rows, strips surrounding spaces and uses standard column order. Original downloads are unmodified. Treat external CSVs as untrusted when opening in spreadsheet software.
 
-## Engineering
+## Run the tests
 
-React and TypeScript render the workspace. MapLibre uses a bundled regional relief layer derived from the [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) Terrarium dataset (Mapzen, SRTM, zoom 9, x 294–297, y 273–275). City labels are approximate. The background outside this extent is blank. An interactive 2D map is used when WebGL 2 is unavailable.
+Use a fresh, disposable database. The browser tests create surveys and edit test data. After building the interface, run the following with the virtual environment active.
 
-FastAPI delegates validation to rules.py. Each survey keeps original bytes, a working JSON snapshot and a revision. A conditional update and audit entry share one transaction. Conflicting edits require a refresh. Validation scans the whole survey after edits because an ID change can resolve a duplicate elsewhere. This design favors small batches. History is an application log, not tamper-proof storage.
+```sh
+python -m pip install -r requirements-dev.txt
+python -m playwright install --with-deps chromium
+python -m pytest -q
+STRATA_DB="$(mktemp)" python -m uvicorn app:app --port 8765
+```
 
-## Build and test
+In a second terminal, activate the same virtual environment and run the browser checks.
 
-Use Node 24 and Python 3.12. After installing requirements run
+```sh
+python smoke.py
+python check_ui.py
+```
 
-    npm ci
-    npm run build
-    python -m pip install pytest httpx playwright
-    python -m pytest -q
-    playwright install chromium
+For a PostGIS run, replace the SQLite server with the Compose stack above, then run `python verify_pg.py` and both browser checks. Use `CHROME` to choose a compatible local Chromium executable.
 
-Run the server with a fresh disposable database and execute `python smoke.py` in a second terminal. Set CHROME to a compatible local browser executable if needed. The browser test checks rendered sample features, imports a survey, corrects a record, inspects history and checks both downloads. CI runs on pushes and pull requests.
+[Local results](docs/verification.md) include 17 passing tests, two dependency warnings and browser checks against both databases. [GitHub Actions](https://github.com/Elyumusa/strata/actions/workflows/check.yml) runs the checks on pushes and pull requests.
 
-## Boundaries
+## Performance
 
-Single-user prototype. Keep it on localhost. No login, access isolation, automatic backups, undo, XLSX, live exploration data or ML scoring. Do not use confidential data. The terrain is illustrative. This project was developed with AI assistance.
+Median latency in milliseconds on a local PostgreSQL 17.12 and PostGIS 3.5.2 server, using one sequential client and 20 measured runs per size.
 
-## Version 0.2
+| Rows | Import | Validate and read | Correct | Export |
+| ---: | ---: | ---: | ---: | ---: |
+| 120 | 6.31 | 8.34 | 14.83 | 6.22 |
+| 1,000 | 11.30 | 28.96 | 39.68 | 11.51 |
+| 5,000 | 30.96 | 132.04 | 179.63 | 31.65 |
 
-Select ◆ USGS to explore 34 Zambian deposits, a curated subset of [USGS SIR 2010–5090–J, Table A1](https://pubs.usgs.gov/sir/2010/5090/j/sir2010-5090j_text.pdf#page=122). The deposit IDs, coordinates and pre-mining copper percentages in usgs.csv are historical deposit-level summaries. They never enter the assay population, correction workflow or validated export. Proximity alone does not establish mineralization.
+Run `python benchmark.py` against a **disposable** server. The default run creates 63 surveys. [Full measurements](BENCHMARK.md) include p95 latency. These figures exclude map rendering and concurrent load.
 
-Pick a reference location and radius to sort mapped samples by spherical distance. Search and status filters apply to the map and table. Quality, review queue, grade statistics and downloads cover the entire survey. At least eight valid percentage grades enable advisory screening outside Q1 − 1.5 IQR and Q3 + 1.5 IQR using inclusive quartiles. A zero IQR flags all departures from the common quartile. Review geological populations separately before interpreting these flags.
+## Data and acknowledgements
 
-Run python check_ui.py on a disposable server after smoke.py. For PostgreSQL, run python verify_pg.py to compare ST_DWithin and ST_Distance results with local spherical calculations. GET /api/health shows database versions. Try /api/nearby?latitude=-12.8233&longitude=28.1908&km=25. The UI filters offline in the browser. PostgreSQL requires PostGIS installed and permission to initialize it.
+- [USGS Scientific Investigations Report 2010–5090–J, Table A1](https://pubs.usgs.gov/sir/2010/5090/j/sir2010-5090j_text.pdf#page=122) supplies the deposit IDs, names, coordinates and pre-mining copper grades in [usgs.csv](usgs.csv). The 34 Zambian deposits form a selected historical subset.
+- [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) supply the bundled regional relief via Mapzen and SRTM. Terrarium tiles use zoom 9, x 294–297 and y 273–275. Town labels are approximate.
+- [demo.csv](demo.csv) contains invented examples with deliberate errors. No sample represents a field observation or resource estimate.
+- [Third-party notices](licenses/) cover bundled frontend components. Strata is independent and has no affiliation with KoBold.
 
-See BENCHMARK.md for measured results. Run python benchmark.py only on a disposable server as it creates 63 surveys at default settings.
+## Known limitations
 
-For read-only static hosting run VITE_DEMO=1 npm run build followed by python snapshot_demo.py and copy licenses into dist. Serve dist at the domain root. Only checked-in demo fixtures are included. Run npm run build again for the writable FastAPI edition. Keep the writable installation on localhost.
+- Single-user local prototype. The writable server lacks authentication, tenant isolation, backup automation and undo. Keep it on localhost and use non-confidential data.
+- The region check uses a rectangle. Distance to a deposit cannot establish mineralization. The relief image has limited coverage.
+- Outliers are advisory. The survey needs at least eight valid percentage grades for screening. Filters change the map and table while quality metrics and exports cover the whole survey.
+- CSV only. The app does not process drillholes, multi-element assays or Excel files. Audit history is an application log with no independent tamper protection.
 
-## Public demo
+## Versions and deployment
 
-[Explore Strata](https://strata-copperbelt.edgytoffee17.chatgpt.site). To publish a fresh extracted release as Elyumusa/strata, authenticate with GitHub CLI and run ./publish.sh. This creates a public repository and pushes the source. The compiled interface, databases and local uploads are excluded.
+- [v0.1](https://github.com/Elyumusa/strata/tree/v0.1) introduced validation, correction history, mapping and exports.
+- [v0.2](https://github.com/Elyumusa/strata/tree/v0.2) added USGS deposits, spatial queries, anomaly screening, benchmarks, geographical filters and the static demo.
+
+To reproduce the public build, run the following after installing dependencies. Serve the resulting `dist` directory at the domain root. Run `npm run build` again before using the writable server.
+
+```sh
+VITE_DEMO=1 npm run build
+python snapshot_demo.py
+cp -R licenses dist/
+cp docs/watch.html docs/walkthrough.mp4 dist/
+python -m http.server 8080 --bind 127.0.0.1 --directory dist
+```
