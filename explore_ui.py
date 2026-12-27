@@ -21,3 +21,10 @@ with sync_playwright() as p:
     label("Rock unit",exact=True).select_option("")
     assert not errors,errors
     print("Lithology and element checks passed")
+    label("Map mode").select_option("Clusters")
+    page.locator(".membership").wait_for()
+    initial=page.locator(".scale b").inner_text()
+    assert initial!="0 clusters"
+    label("Cluster radius").select_option("1")
+    assert page.locator(".scale b").inner_text()!=initial
+    print("DBSCAN passed",initial)
