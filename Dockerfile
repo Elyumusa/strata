@@ -8,6 +8,6 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app.py rules.py demo.csv ./
+COPY app.py rules.py spatial.py usgs.csv demo.csv ./
 COPY --from=web /web/dist dist
 CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8765"]

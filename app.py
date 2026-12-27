@@ -1,3 +1,5 @@
+import spatial
+from fastapi import Query
 import os, sqlite3, json, csv, io, uuid, base64, re
 from contextlib import contextmanager, asynccontextmanager
 from datetime import datetime, timezone
@@ -57,6 +59,8 @@ async def lifespan(app):
         q(
             "CREATE TABLE IF NOT EXISTS edits (survey TEXT,revision INTEGER,event TEXT,PRIMARY KEY(survey,revision))"
         )
+        if URL:
+            spatial.initialize(q)
         create(q, "demo", "Copperbelt survey", (ROOT / "demo.csv").read_bytes())
     yield
 
@@ -185,6 +189,30 @@ def download(key: str, mode: str):
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="strata-{mode}.csv"'},
     )
+
+
+@app.get("/api/health")
+def health():
+    with db() as q:
+        if URL:
+            version, gis, count = q(
+                "SELECT current_setting('server_version'),postgis_lib_version(),count(*) FROM deposits WHERE ST_SRID(location::geometry)=4326"
+            ).fetchone()
+            return dict(postgres=version, postgis=gis, deposits=count)
+        return dict(
+            sqlite=q("SELECT sqlite_version()").fetchone()[0],
+            deposits=len(spatial.sites),
+        )
+
+
+@app.get("/api/nearby")
+def nearby(
+    latitude: float = Query(ge=-90, le=90),
+    longitude: float = Query(ge=-180, le=180),
+    km: float = Query(gt=0, le=2000),
+):
+    with db() as q:
+        return spatial.nearby(q if URL else None, latitude, longitude, km)
 
 
 app.mount("/", StaticFiles(directory=ROOT / "dist", html=True, check_dir=False))
