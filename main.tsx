@@ -1,3 +1,4 @@
+import {Explore} from "./Explore"
 import { useState as state, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -592,14 +593,14 @@ function App() {
             <Layers />
             Strata
           </strong>
-          {[LayoutDashboard, Table2, History].map((Icon, i) => (
+          {[LayoutDashboard, Table2, History, MapPin].map((Icon, i) => (
             <button
               key={i}
               className={tab === i ? "on" : ""}
               onClick={() => go(i)}
             >
               <Icon />
-              {["Overview", "Samples", "History"][i]}
+              {["Overview", "Samples", "History","Explore"][i]}
             </button>
           ))}
           <div className="spacer" />
@@ -631,7 +632,7 @@ function App() {
             </h1>
           </div>
         </div>
-        {tab !== 2 && (
+        {tab < 2 && (
           <section className="geo">
             <MapPin /> Within
             <select
@@ -732,7 +733,7 @@ function App() {
             </section>
           </div>
         )}
-        {tab !== 2 && (
+        {tab < 2 && (
           <section className="summary">
             <article>
               <button onClick={() => go(1, "Outliers")}>
@@ -753,7 +754,7 @@ function App() {
             </article>
           </section>
         )}
-        {tab !== 2 ? (
+        {tab===3?<Explore key={key} rows={rows} select={edit} demo={key==="demo"} readonly={demoOnly}/>:tab !== 2 ? (
           table
         ) : (
           <section>

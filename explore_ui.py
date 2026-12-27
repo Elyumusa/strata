@@ -1,0 +1,23 @@
+from playwright.sync_api import sync_playwright
+import os
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=os.getenv("CHROME"),args=["--no-sandbox","--enable-unsafe-swiftshader"])
+    page=b.new_page(viewport={"width":1400,"height":950})
+    page.set_default_timeout(8000)
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.goto("http://127.0.0.1:8765")
+    page.get_by_text("Explore",exact=True).first.click()
+    label=page.get_by_label
+    label("Rock unit",exact=True).wait_for()
+    assert page.locator(".atlas circle").count()==103
+    label("Element",exact=True).select_option("nickel_ppm")
+    page.wait_for_function("document.querySelectorAll('.atlas circle').length < 103")
+    assert 0<page.locator(".atlas circle").count()<103
+    label("Element",exact=True).select_option("copper")
+    label("Rock unit",exact=True).select_option("Shale")
+    page.wait_for_function("document.querySelectorAll('.atlas circle').length < 103")
+    assert 0<page.locator(".atlas circle").count()<103
+    label("Rock unit",exact=True).select_option("")
+    assert not errors,errors
+    print("Lithology and element checks passed")
