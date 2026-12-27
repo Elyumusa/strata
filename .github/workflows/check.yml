@@ -19,5 +19,15 @@ jobs:
       - run: playwright install --with-deps chromium
       - run: |
           python -m uvicorn app:app --port 8765 &
+          server=$!
           sleep 3
+          python smoke.py
+          python check_ui.py
+          kill "$server"
+          wait "$server" || true
+      - name: Verify PostgreSQL and PostGIS
+        run: |
+          docker compose up --build -d --wait
+          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:8765/api/health
+          python verify_pg.py
           python smoke.py

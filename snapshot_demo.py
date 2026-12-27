@@ -1,0 +1,23 @@
+"""Build the static demo exclusively from checked-in fixtures."""
+
+from pathlib import Path
+import json, csv
+from rules import validate, parse, analyze, FIELDS
+
+dest = Path("dist")
+raw = Path("demo.csv").read_bytes()
+rows = validate(parse(raw))
+survey = dict(
+    name="Copperbelt survey",
+    created="2026-12-26T19:00:00Z",
+    revision=0,
+    rows=rows,
+    history=[],
+    stats=analyze(rows),
+)
+(dest / "survey.json").write_text(json.dumps(survey))
+(dest / "demo.csv").write_bytes(raw)
+with (dest / "valid.csv").open("w", newline="") as out:
+    w = csv.DictWriter(out, fieldnames=FIELDS)
+    w.writeheader()
+    w.writerows(r["values"] for r in rows if r["status"] == "Valid")

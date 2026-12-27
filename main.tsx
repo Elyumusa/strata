@@ -69,6 +69,13 @@ const statuses = Object.keys(colors);
 function dot(s: string) {
   return <i style={{ background: colors[s] }} />;
 }
+const webgl = !!document.createElement("canvas").getContext("webgl2");
+function merc(y: number) {
+  return (
+    (-180 / Math.PI) *
+    Math.asinh(Math.tan((Math.min(85, Math.max(-85, y)) * Math.PI) / 180))
+  );
+}
 function Terrain({
   rows,
   select,
@@ -86,11 +93,7 @@ function Terrain({
     [site, B] = state(deposits[0]);
   const points = rows.filter((r) => r.point);
   useEffect(() => {
-    if (!document.createElement("canvas").getContext("webgl2")) {
-      el.current!.textContent =
-        "Enable WebGL 2 to view this map. Sample review is available below.";
-      return;
-    }
+    if (!webgl) return;
     const map = new GeoMap({
       container: el.current!,
       attributionControl: false,
@@ -229,6 +232,14 @@ function Terrain({
       map.remove();
     };
   }, [rows.map((r) => r.id).join(","), show, focus, radius]);
+  const extent = radius ? ring(focus, radius) : points.map((r) => r.point!);
+  if (show && !radius) extent.push(...deposits.map((d) => [d.x, d.y]));
+  if (!extent.length) extent.push([27, -12], [29, -13]);
+  const xs = extent.map((p) => p[0]),
+    ys = extent.map((p) => merc(p[1]));
+  const w = Math.max(0.025, Math.max(...xs) - Math.min(...xs)),
+    h = Math.max(0.025, Math.max(...ys) - Math.min(...ys));
+  const size = Math.max(w / 1.8, h) / 70;
   return (
     <section>
       <h3>
@@ -240,12 +251,89 @@ function Terrain({
         <small>
           {points.length} of {rows.length} mapped
         </small>
-        <button title="Fit samples" onClick={() => reset.current()}>
+        <button
+          hidden={!webgl}
+          style={{ display: webgl ? "flex" : "none" }}
+          title="Fit samples"
+          onClick={() => reset.current()}
+        >
           <Scan />
         </button>
       </h3>
       <div className="terrain">
-        <div ref={el} style={{ height: "100%" }} />
+        {webgl ? (
+          <div ref={el} style={{ height: "100%" }} />
+        ) : (
+          <svg
+            aria-label="2D sample map"
+            style={{
+              position: "absolute",
+              width: "100%",
+              height: "100%",
+              background: "#202c30",
+            }}
+            viewBox={[
+              Math.min(...xs) - w * 0.12,
+              Math.min(...ys) - h * 0.12,
+              w * 1.24,
+              h * 1.24,
+            ].join(" ")}
+          >
+            <image
+              href="/relief.webp"
+              x={26.71875}
+              y={merc(-11.86735)}
+              width={2.8125}
+              height={merc(-13.9234) - merc(-11.86735)}
+              preserveAspectRatio="none"
+            />
+            {radius > 0 && (
+              <polyline
+                points={ring(focus, radius)
+                  .map(([x, y]) => [x, merc(y)].join(","))
+                  .join(" ")}
+                stroke="#91d6ff"
+                strokeWidth={size * 0.4}
+                fill="none"
+              />
+            )}
+            {points.map((r) => (
+              <circle
+                key={r.id}
+                cx={r.point![0]}
+                cy={merc(r.point![1])}
+                r={size}
+                fill={colors[r.status]}
+                stroke="#122121"
+                strokeWidth={size * 0.25}
+                onClick={() => select(r)}
+                style={{ cursor: "pointer" }}
+              >
+                <title>{r.values.sample_id}</title>
+              </circle>
+            ))}
+            {(show ? deposits : radius ? [focus] : []).map((d) => (
+              <rect
+                key={d.id}
+                transform={
+                  "translate(" + d.x + " " + merc(d.y) + ") rotate(45)"
+                }
+                x={-size}
+                y={-size}
+                width={size * 2}
+                height={size * 2}
+                fill="#90cdff"
+                style={{ cursor: "pointer" }}
+                onClick={() => {
+                  B(d);
+                  S(true);
+                }}
+              >
+                <title>{d.name}</title>
+              </rect>
+            ))}
+          </svg>
+        )}
         <div className="legend">
           {statuses.map((s) => (
             <span key={s}>
@@ -285,7 +373,14 @@ function Terrain({
     </section>
   );
 }
+const demoOnly = import.meta.env.VITE_DEMO === "1";
 async function api(path: string, options?: RequestInit) {
+  if (demoOnly) {
+    if (options) throw Error("Read-only demo");
+    return path
+      ? fetch("/survey.json").then((r) => r.json())
+      : [{ id: "demo", name: "Copperbelt survey" }];
+  }
   const res = await fetch("/api/surveys" + path, options);
   const body = await res.json();
   if (!res.ok)
@@ -366,7 +461,7 @@ function App() {
     C(r);
     V({ ...r.values });
     R("");
-    M("Edit sample");
+    M(demoOnly ? "Inspect sample" : "Edit sample");
   }
   async function save() {
     try {
@@ -510,10 +605,14 @@ function App() {
             <Download />
             Export
           </button>
-          <button className="primary" onClick={() => M("Import CSV")}>
-            <Upload />
-            Import CSV
-          </button>
+          {demoOnly ? (
+            <em>Read-only demo</em>
+          ) : (
+            <button className="primary" onClick={() => M("Import CSV")}>
+              <Upload />
+              Import CSV
+            </button>
+          )}
         </nav>
       </header>
       <main>
@@ -745,7 +844,11 @@ function App() {
                 <>
                   <a
                     className="option"
-                    href={"/api/surveys/" + key + "/csv/valid"}
+                    href={
+                      demoOnly
+                        ? "/valid.csv"
+                        : "/api/surveys/" + key + "/csv/valid"
+                    }
                   >
                     Validated CSV · Full survey · {counts[0]} samples
                   </a>
@@ -755,54 +858,64 @@ function App() {
                   </p>
                   <a
                     className="option"
-                    href={"/api/surveys/" + key + "/csv/original"}
+                    href={
+                      demoOnly
+                        ? "/demo.csv"
+                        : "/api/surveys/" + key + "/csv/original"
+                    }
                   >
                     Original CSV · {rows.length} samples
                   </a>
                 </>
               )}
-              {modal === "Edit sample" && chosen && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    save();
-                  }}
-                >
-                  <b>Record {chosen.id + 1}</b>
-                  <p>
-                    {chosen.anomaly && <b> · {chosen.anomaly} outlier</b>}
-                    {chosen.issues.join(" · ") || "Passed validation"}
-                  </p>
-                  {Object.keys(chosen.suggest).length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => V({ ...draft, ...chosen.suggest })}
-                    >
-                      Apply suggested changes
-                    </button>
-                  )}
-                  {fields.map((f) => (
-                    <label key={f}>
-                      {f.replace("_", " ")}
-                      <input
-                        maxLength={80}
-                        value={draft[f]}
-                        onChange={(e) => V({ ...draft, [f]: e.target.value })}
-                      />
-                    </label>
-                  ))}
-                  <label>
-                    Reason
-                    <input
-                      required
-                      maxLength={300}
-                      value={reason}
-                      onChange={(e) => R(e.target.value)}
-                    />
-                  </label>
-                  <button className="primary">Save correction</button>
-                </form>
-              )}
+              {(modal === "Edit sample" || modal === "Inspect sample") &&
+                chosen && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      save();
+                    }}
+                  >
+                    <b>Record {chosen.id + 1}</b>
+                    <p>
+                      {chosen.anomaly && <b> · {chosen.anomaly} outlier</b>}
+                      {chosen.issues.join(" · ") || "Passed validation"}
+                    </p>
+                    {!demoOnly && Object.keys(chosen.suggest).length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => V({ ...draft, ...chosen.suggest })}
+                      >
+                        Apply suggested changes
+                      </button>
+                    )}
+                    {fields.map((f) => (
+                      <label key={f}>
+                        {f.replace("_", " ")}
+                        <input
+                          maxLength={80}
+                          readOnly={demoOnly}
+                          value={draft[f]}
+                          onChange={(e) => V({ ...draft, [f]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                    {!demoOnly && (
+                      <>
+                        <label>
+                          Reason
+                          <input
+                            required
+                            maxLength={300}
+                            value={reason}
+                            onChange={(e) => R(e.target.value)}
+                          />
+                        </label>
+                        <button className="primary">Save correction</button>
+                      </>
+                    )}
+                  </form>
+                )}
               {error && <p role="alert">{error}</p>}
             </article>
           </section>
