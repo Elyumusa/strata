@@ -2,7 +2,7 @@
 
 **Check copper assay data before it enters an exploration workflow.** Strata maps samples, flags inconsistent records and keeps a history of corrections. The original CSV stays available for comparison.
 
-[Open the live demo](https://strata-copperbelt.edgytoffee17.chatgpt.site/) · [Watch the 90-second walkthrough](https://strata-copperbelt.edgytoffee17.chatgpt.site/watch.html) · [Test results](docs/verification.md) · [Benchmarks](BENCHMARK.md)
+[Open the live demo](https://strata-copperbelt.pages.dev/) · [Watch the 90-second walkthrough](https://strata-copperbelt.pages.dev/watch.html) · [Test results](docs/verification.md) · [Benchmarks](BENCHMARK.md)
 
 ## Try it in a minute
 
@@ -11,7 +11,7 @@
 3. Set **Radius** to **25 km** around Mindola–Nkana. The map and table show 29 nearby samples, ordered by distance in the table. Clear filters to restore all 120.
 4. Open **Samples**, search for **CB-1013** and inspect its missing copper grade. In the writable local app, enter a reason and choose **Accept as recorded**. **History** shows the decision. The validated export now contains 113 rows, with the grade still blank.
 
-The [v0.2 captioned video](docs/walkthrough.mp4) shows the writable workflow. A [text transcript](https://strata-copperbelt.edgytoffee17.chatgpt.site/watch.html) is available below the player.
+The [v0.2 captioned video](docs/walkthrough.mp4) shows the writable workflow. A [text transcript](https://strata-copperbelt.pages.dev/watch.html) is available below the player.
 
 ## Explore in v0.3
 
